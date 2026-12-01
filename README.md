@@ -1,0 +1,75 @@
+# ASUS ROG Strix OLED XG27AQWMG – DDC/CI VCP codes
+
+Manufacturer-specific VCP codes for the XG27AQWMG, firmware MCM107 (VCP `FF` reads 32). Couldn't find anything published for this model, so here's what I mapped.
+
+![Home Assistant dashboard built on these codes](screenshots/ecran-replie.png)
+
+I read `AsusDisplayControlAPI.dll` from ASUS's own [asus-display-control](https://github.com/ASUS-Display/asus-display-control) tool statically (never ran it), then checked each code live while going through the OSD setting by setting. One unit only. Be careful with writes: a few codes reset settings or start an OLED care cycle.
+
+Done on Windows through `dxva2` (`GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeature`). DDC/CI only answers from the logged-in user session, a service or an SSH session gets no monitor handle.
+
+## Standard codes
+
+These behave as expected: `10` brightness, `12` contrast, `14` colour preset (11 = user), `16` / `18` / `1A` RGB gain, `59`–`5E` six-axis saturation, `60` input (15 DP, 17 HDMI 1, 18 HDMI 2), `62` volume, `72` gamma, `8D` mute, `AE` refresh rate received by the monitor in 1/100 Hz (sometimes drops to 0 with a signal present, no idea why yet), `C0` panel hours, `CA` OSD open (2) / closed (1), `CC` OSD language, `D6` power mode.
+
+A few quirks:
+
+- `D6` reads 5 (off) while the panel is on, so don't use it to read the power state.
+- `DC` low byte is the GameVisual mode, ASUS numbering: 1 Cinema, 2 Scenery, 4 User, 5 Racing, 6 RTS/RPG, 7 FPS, 8 MOBA, 9 Night Vision, 10 sRGB Cal (no 3 on this model). High byte is the colour space: 0 wide gamut, 1 sRGB, 2 DCI-P3. Write the whole word, otherwise you reset the colour space.
+- Each GameVisual mode keeps its own brightness, colour temperature, gamma and Shadow Boost. In sRGB Cal, `14` reads 216 and `E5` reads 254, both locked.
+- `04` (factory reset) and `08` (colour reset) take 1.
+- The blue light filter has no code of its own. The monitor just lowers `1A` (93 / 90 / 87 / 65 for levels 1–4) and puts it back when you turn it off.
+- `5F` is non-zero when the HDR mode is adjustable (uniform brightness, contrast and Vivid Pixel unlocked).
+
+## ASUS codes
+
+| Code | Meaning | Values |
+|---|---|---|
+| `E1` | Power saving | |
+| `E2` | HDR | high byte 0 = SDR, 1 = HDR on; low byte = mode (1 Console HDR, 2 Gaming HDR, 3 Cinema HDR, 8 DisplayHDR 500 True Black) |
+| `E3` | GamePlus crosshair | 0 off, 7–15 |
+| `E4` | GamePlus timer | 0 off, 30 / 40 / 50 / 60 / 90 s |
+| `E5` | Shadow Boost | 0 off, 1–3, 4 dynamic |
+| `E6` | Blue light filter in ASUS's table | doesn't follow the OSD setting here |
+| `E7` | Display alignment | |
+| `E8` | GamePlus position | write only |
+| `E9` | OSD | high byte = transparency, low byte = timeout (s) |
+| `EA` | FPS counter | 0 off, 1 number, 2 bar |
+| `EB` | OSD navigation | write only: 0 close, 1 open, 2–5 arrows, 6 OK, 7 back |
+| `EC` | Reset picture mode | write only: 1 current mode, 0xFF all modes |
+| `ED` | Proximity sensor | low byte = distance (0 off, 1 = 120 cm, 2 = 90 cm, 3 = 60 cm, 0xFF custom), high byte = turn-off delay in minutes |
+| `F2` | Aura RGB | low byte = effect (0 off, 1 Aura Sync, 2 rainbow, 3 colour cycle, 4 static, 5 breathing, 6 strobe), high byte = colour (1 red, 2 green, 3 blue, 4 cyan, 5 magenta, 6 yellow) |
+| `F8` | Pixel cleaning reminder | hours, 0 off (2 / 4 / 8) |
+| `F9` | Screen move | 0 off, 1 light, 2 middle, 3 strong |
+| `FC` | Bit field | 0x0001 power LED, 0x0002 power key lock, 0x0004 key lock, 0x0008 mute (toggles together with `8D`), 0x0010 auto input detection, 0x0080 USB hub in standby (1 = off) |
+| `FD` | Bit field (OLED care) | 0x0001 VRR / Adaptive-Sync, 0x0002 ASCR, 0x0004 GamePlus sniper, 0x0008 and 0x2000 the two dimming controls (see below), 0x0010 start pixel cleaning, 0x0020 logo detection, 0x0040 uniform brightness, 0x0100 uniformity, 0x0800 taskbar detection, 0x1000 boundary detection, 0x4000 global dimming |
+| `FF` | Firmware version | 32 = MCM107 |
+
+Watch out for `FC` 0x0080: any write to `FC` flips that bit on readback. I write the bit back after every `FC` write.
+`FD` 0x0010 drops back to 0 before the cleaning cycle is actually over, so it's no use for knowing when it's done.
+ASUS labels `FD` 0x0008 "panel dimming" and 0x2000 "external dimming". Toggling them in the OSD suggested the opposite to me, so that pair is unconfirmed.
+`C5` (OLED anti-flicker in ASUS's table) isn't in the capability string, so I haven't read it.
+
+## Not identified
+
+`FA` (0–3), `FB` (0x0404 out of the box, 0x0707 after a factory reset), `EE`, `EF` (177), `F0`, `61` (1–2), and bit 0x0800 of `FC`. None of them changed while I went through every OSD menu. If you know what they are, please say.
+
+Some settings don't show up in any code at all: sniper magnification and colour, the stopwatch, aspect control, OLED anti-flicker, and the custom proximity distance.
+
+## Other models
+
+ASUS's tool doesn't list supported models, and the DLL has no per-model table: the codes are shared across the range and each monitor exposes a subset in its capability string. So most of this should carry over to other ASUS OLED gaming monitors with the same menus (OLED Care, GamePlus, Aura), like the ROG Strix XG27AQDMG, XG27ACDNG and XG27UCDMG, or the ROG Swift PG27AQDP, PG27UCDM, PG32UCDM, PG34WCDM and PG49WCD.
+
+Only one match confirmed so far: the PG49WCD uses the same `FD` 0x10 bit for pixel cleaning ([asus-pixel-cleaner](https://codeberg.org/beeb/asus-pixel-cleaner)). Everything else is only tested on my XG27AQWMG. On another model, read the capability string first and only write codes it lists. Reports from other models are welcome.
+
+## Home Assistant
+
+I drive it from Home Assistant over MQTT. A small PowerShell agent runs in the Windows user session and dumps all codes every 15 s. A Python bridge on my server reads that file, publishes MQTT discovery entities, and sends commands back as files that the agent checks against the capability string before writing. Firmware updates are checked once a day against ASUS's public support API (`GetPDBIOS`).
+
+Any writable code in the table can be added the same way. The OSD navigation (`EB`), for example, works fine as a row of buttons (open, arrows, OK, back, close). I just don't use it, so it's not on my page.
+
+The dashboard is in French. Main controls on top, everything else folded (screenshot at the top). Unfolded:
+
+![Unfolded](screenshots/ecran-deplie.png)
+
+Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. I went through the OSD setting by setting and checked every value on the screen.
