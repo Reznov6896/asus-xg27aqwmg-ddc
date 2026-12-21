@@ -1,0 +1,78 @@
+# install-agent.ps1 - installs (or removes) ddc-agent.ps1 as a scheduled task that starts at logon of the current user.
+# Run it from an ELEVATED PowerShell, as the user who will be logged in at the monitor, with ddc-agent.ps1 next to it.
+#
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File install-agent.ps1 -Action install | status | restart | uninstall
+#   install   : creates the data folder (modify right for the current user), copies the agent, registers the task
+#               (at logon, interactive, not elevated, no window, restarted 3 times if it stops), then starts it.
+#   restart   : stops the agent and starts the task again (install does it too, after a new agent version).
+#   uninstall : stops the agent, removes the task AND the data folder.
+#   status    : task, process, age of state.json, end of the log.
+param(
+  [string]$Action = '',
+  [string]$DataDir = (Join-Path $env:ProgramData 'ddc-agent'),
+  [string]$TaskName = 'DDC-Agent'
+)
+function Get-AgentProcess {
+  return @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*ddc-agent.ps1*-Mode service*' })
+}
+function Get-AgentStatus {
+  $t = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  if (-not $t) { 'task: missing' } else {
+    $i = Get-ScheduledTaskInfo -TaskName $TaskName
+    'task: ' + $t.State + '; user ' + $t.Principal.UserId + '; level ' + $t.Principal.RunLevel + '; logon ' + $t.Principal.LogonType + '; last run ' + $i.LastRunTime + '; result ' + $i.LastTaskResult
+  }
+  $p = Get-AgentProcess
+  'agent: ' + $p.Count + ' process(es)' + $(if ($p.Count) { ' (pid ' + (($p | ForEach-Object { $_.ProcessId }) -join ',') + ', session ' + ((Get-Process -Id $p[0].ProcessId -ErrorAction SilentlyContinue).SessionId) + ')' } else { '' })
+  $f = Join-Path $DataDir 'state.json'
+  if (Test-Path $f) { 'state.json: ' + [int]((Get-Date) - (Get-Item $f).LastWriteTime).TotalSeconds + ' s old' } else { 'state.json: missing' }
+  if (Test-Path "$DataDir\ddc-agent.ps1") { 'agent sha256: ' + (Get-FileHash -Algorithm SHA256 "$DataDir\ddc-agent.ps1").Hash.Substring(0, 8) }
+  if (Test-Path "$DataDir\log.txt") { Get-Content "$DataDir\log.txt" -Tail 6 }
+}
+switch ($Action) {
+  'status' { Get-AgentStatus; exit 0 }
+  'uninstall' {
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    $p = Get-AgentProcess
+    foreach ($x in $p) { Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue }
+    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+    if (Test-Path $DataDir) { Remove-Item -LiteralPath $DataDir -Recurse -Force }
+    'uninstalled: ' + $p.Count + ' agent(s) stopped; task gone = ' + (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) + '; folder gone = ' + (-not (Test-Path $DataDir))
+    exit 0
+  }
+  'restart' {
+    $p = Get-AgentProcess
+    foreach ($x in $p) { Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1
+    Start-ScheduledTask -TaskName $TaskName
+    Start-Sleep -Seconds 4
+    'restart: ' + $p.Count + ' agent(s) stopped, task started'
+    Get-AgentStatus
+    exit 0
+  }
+  'install' { }
+  default { 'usage: -Action install | status | restart | uninstall -- nothing done'; exit 2 }
+}
+$ErrorActionPreference = 'Stop'
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) { 'FAILED: not elevated -- nothing installed'; exit 1 }
+$src = Join-Path $PSScriptRoot 'ddc-agent.ps1'
+if (-not (Test-Path $src)) { 'FAILED: ddc-agent.ps1 not found next to the installer -- nothing installed'; exit 1 }
+New-Item -ItemType Directory -Force -Path "$DataDir\commands" | Out-Null
+# the agent runs NOT elevated: it must be able to delete commands dropped by an elevated SSH session (owner = Administrators)
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+& icacls.exe $DataDir /grant ('*' + $sid + ':(OI)(CI)M') /T /Q | Out-Null
+if ($LASTEXITCODE -ne 0) { 'FAILED: folder rights (icacls exit code ' + $LASTEXITCODE + ')'; exit 1 }
+$p = Get-AgentProcess
+foreach ($x in $p) { Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue }
+Copy-Item -LiteralPath $src -Destination "$DataDir\ddc-agent.ps1" -Force
+$user = $env:COMPUTERNAME + '\' + $env:USERNAME
+$taskArgs = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $DataDir + '\ddc-agent.ps1" -Mode service -DataDir "' + $DataDir + '"'
+$taskAction = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $taskArgs
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable
+Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $trigger -Principal $principal -Settings $settings -Description 'DDC/CI agent for Home Assistant. Remove with: install-agent.ps1 -Action uninstall' -Force | Out-Null
+Start-ScheduledTask -TaskName $TaskName
+Start-Sleep -Seconds 6
+'installed: ' + $p.Count + ' old agent(s) stopped; agent sha256 ' + (Get-FileHash -Algorithm SHA256 "$DataDir\ddc-agent.ps1").Hash.Substring(0, 8)
+Get-AgentStatus
