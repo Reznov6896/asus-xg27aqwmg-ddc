@@ -26,7 +26,7 @@ A few quirks:
 ## ASUS codes
 
 | Code | Meaning | Values |
-|---|---|---|
+| --- | --- | --- |
 | `E1` | Power saving | |
 | `E2` | HDR | high byte 0 = SDR, 1 = HDR on; low byte = mode (1 Console HDR, 2 Gaming HDR, 3 Cinema HDR, 8 DisplayHDR 500 True Black) |
 | `E3` | GamePlus crosshair | 0 off, 7–15 |
