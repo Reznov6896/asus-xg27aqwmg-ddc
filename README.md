@@ -1,6 +1,6 @@
 # ASUS ROG Strix OLED XG27AQWMG – DDC/CI VCP codes
 
-Manufacturer-specific VCP codes for the XG27AQWMG, firmware MCM107 (VCP `FF` reads 32). Couldn't find anything published for this model, so here's what I mapped.
+Manufacturer-specific VCP codes for the XG27AQWMG. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. Couldn't find anything published for this model, so here's what I mapped.
 
 ![Home Assistant dashboard built on these codes](screenshots/ecran-replie.png)
 
@@ -43,7 +43,7 @@ A few quirks:
 | `F9` | Screen move | 0 off, 1 light, 2 middle, 3 strong |
 | `FC` | Bit field | 0x0001 power LED, 0x0002 power key lock, 0x0004 key lock, 0x0008 mute (toggles together with `8D`), 0x0010 auto input detection, 0x0080 USB hub in standby (1 = off) |
 | `FD` | Bit field (OLED care) | 0x0001 VRR / Adaptive-Sync, 0x0002 ASCR, 0x0004 GamePlus sniper, 0x0008 and 0x2000 the two dimming controls (see below), 0x0010 start pixel cleaning, 0x0020 logo detection, 0x0040 uniform brightness, 0x0100 uniformity, 0x0800 taskbar detection, 0x1000 boundary detection, 0x4000 global dimming |
-| `FF` | Firmware version | 32 = MCM107 |
+| `FF` | Firmware version | the version is the maximum, not the value: reads 32 / 107 on MCM107 and 32 / 108 on MCM108 |
 
 Watch out for `FC` 0x0080: any write to `FC` flips that bit on readback. I write the bit back after every `FC` write.
 `FD` 0x0010 drops back to 0 before the cleaning cycle is actually over, so it's no use for knowing when it's done.
@@ -52,9 +52,19 @@ ASUS labels `FD` 0x0008 "panel dimming" and 0x2000 "external dimming". Toggling 
 
 ## Not identified
 
-`FA` (0–3), `FB` (0x0404 out of the box, 0x0707 after a factory reset), `EE`, `EF` (177), `F0`, `61` (1–2), and bit 0x0800 of `FC`. None of them changed while I went through every OSD menu. If you know what they are, please say.
+`FA` (0–3), `FB` (0x0404 out of the box, 0x0707 after a factory reset, 0x0102 after the MCM108 update), `EE`, `EF` (177), `F0`, `61` (1–2), and bit 0x0800 of `FC`. None of them changed while I went through every OSD menu. If you know what they are, please say.
 
 Some settings don't show up in any code at all: sniper magnification and colour, the stopwatch, aspect control, OLED anti-flicker, and the custom proximity distance.
+
+## Firmware update
+
+I went from MCM107 to MCM108 (December 2026) with ASUS's own One Key Update tool from the support page, over the USB-B upstream cable. It took about 4 minutes. The monitor has to be on, otherwise its USB hub isn't there and the tool finds nothing. Nothing in this repo flashes anything, use ASUS's tool and don't cut power or unplug the cable while it runs.
+
+The update puts the monitor back to factory settings on its own, so I skipped the All Reset step from ASUS's guide. That includes Adaptive-Sync, which comes back on (`FD` 0x0001), and the power LED, which is now off by default. For the first minutes after the update, `E3`, `E4`, `E5`, `E7`, `EA` and `FA` read 254. They were back to normal a bit later, before I touched Adaptive-Sync.
+
+I saved every code before the update and wrote them back afterwards. The first pass didn't hold for brightness, colour preset, RGB gain and volume, they went back to factory a few seconds later. A second pass a minute later stuck.
+
+Next time I'd turn Adaptive-Sync off first and only then write the rest. Toggling it blanks the panel for a few seconds, and like the GameVisual mode it can pull other settings with it. Then read everything back and compare with what you saved.
 
 ## Other models
 
