@@ -30,3 +30,33 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m json.tool vcp-codes.json > /dev/null
+
+  powershell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install PSScriptAnalyzer and Pester
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
+          Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -SkipPublisherCheck
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: Invoke-ScriptAnalyzer -Path windows-agent -Recurse -Severity Error,Warning -EnableExit
+      - name: Pester (agent safety checks, fake monitor)
+        shell: pwsh
+        run: |
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'windows-agent/tests'
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $c
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install ruff==0.17.8 pytest==9.2.0
+      - run: /tmp/venv/bin/ruff check bridge
+      - run: /tmp/venv/bin/pytest -q bridge

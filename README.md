@@ -2,7 +2,7 @@
 
 Manufacturer-specific VCP codes for the XG27AQWMG. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. Couldn't find anything published for this model, so here's what I mapped. Brightness, GameVisual modes, HDR, OLED care, Aura, the proximity sensor and the firmware version can all be read over DDC/CI, and most of them set, from a script or from Home Assistant.
 
-The codes are also in [vcp-codes.json](vcp-codes.json) if you want to load them in your own tool.
+The codes are also in [vcp-codes.json](vcp-codes.json) if you want to load them in your own tool. The Windows agent and the MQTT bridge I use to control it from Home Assistant are in [windows-agent](windows-agent) and [bridge](bridge), see [Run it yourself](#run-it-yourself).
 
 ![Home Assistant dashboard built on these codes](screenshots/ecran-replie.png)
 
@@ -76,12 +76,47 @@ Only one match confirmed so far: the PG49WCD uses the same `FD` 0x10 bit for pix
 
 ## Home Assistant
 
-I drive it from Home Assistant over MQTT. A small PowerShell agent runs in the Windows user session and dumps all codes every 15 s. A Python bridge on my server reads that file, publishes MQTT discovery entities, and sends commands back as files that the agent checks against the capability string before writing. Firmware updates are checked once a day against ASUS's public support API (`GetPDBIOS`).
+I drive it from Home Assistant over MQTT. A small PowerShell agent ([windows-agent](windows-agent)) runs in the Windows user session and dumps all codes every 15 s to a `state.json`. A Python bridge ([bridge](bridge)) on my server reads that file over SSH, publishes MQTT discovery entities, and sends commands back as empty files that the agent checks against the capability string before writing. Firmware updates are checked once a day against ASUS's public support API (`GetPDBIOS`) and show up as an update entity.
 
-Any writable code in the table can be added the same way. The OSD navigation (`EB`), for example, works fine as a row of buttons (open, arrows, OK, back, close). I just don't use it, so it's not on my page.
+Any writable code in the table can be added the same way: a row in `T` in the bridge, and the code in `$WRITABLE` in the agent. The OSD navigation (`EB`), for example, works fine as a row of buttons (open, arrows, OK, back, close). I just don't use it, so it's not in there.
 
-The dashboard is in French. Main controls on top, everything else folded (screenshot at the top). Unfolded:
+My dashboard is in French. Main controls on top, everything else folded (screenshot at the top). Unfolded:
 
 ![Unfolded](screenshots/ecran-deplie.png)
+
+The bridge in this repo publishes English names. The dashboard itself isn't included, it's a plain Lovelace page of the entities.
+
+### Run it yourself
+
+You need a Windows PC with the monitor plugged in and DDC/CI on in the OSD, the OpenSSH server on that PC (default cmd shell, key login), and a Linux machine with Python 3.10 or newer, an MQTT broker and Home Assistant's MQTT integration.
+
+1. Windows agent. Copy `windows-agent` to the PC. To check that DDC/CI answers before installing anything, `powershell -ExecutionPolicy Bypass -File .\ddc-agent.ps1 -Mode once` prints one reading as JSON and writes nothing. Then, from PowerShell run as administrator by the user who sits at the monitor:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agent.ps1 -Action install
+   ```
+
+   This creates a `DDC-Agent` task that starts the agent at logon, not elevated, with no window. `-Action status` shows the task, the process and the age of `state.json`. `-Action uninstall` removes the task and `C:\ProgramData\ddc-agent`. `watch-codes.ps1` prints every code that changes while you go through the OSD, which is how I mapped them.
+
+2. Bridge. On the Linux machine, check that `ssh user@pc` logs in without a prompt, then:
+
+   ```sh
+   python3 -m venv ~/.venvs/ddc-bridge
+   ~/.venvs/ddc-bridge/bin/pip install -r bridge/requirements.txt
+   cp bridge/config.example.env bridge/config.env    # set DDC_PC_SSH and the MQTT login
+   ~/.venvs/ddc-bridge/bin/python bridge/ddc_bridge.py test --config bridge/config.env
+   ```
+
+   `test` prints what would be published and sends nothing. To keep it running, use the systemd user unit in `bridge/ddc-bridge.service` (steps are in the file).
+
+3. Home Assistant. Nothing to set up: MQTT discovery creates a `Monitor 1` and a `Monitor 2` device (one per monitor, kept by EDID serial) and a `Monitor shown` select for a dashboard that switches between them. Five profiles save and load the picture settings.
+
+Settings, from the environment or the config file: `DDC_PC_SSH`, `DDC_PC_DIR`, `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD`, and optionally `DDC_STATE_DIR`, `DDC_BASE_TOPIC`, `DDC_DISCOVERY_PREFIX`, `DDC_SLOTS`, `DDC_PROFILES`, `DDC_FIRMWARE_CHECK` (0 to never ask ASUS).
+
+Whatever the bridge sends, the agent refuses codes outside its writable list, values the capability string doesn't allow (or above the maximum the monitor reports), whole-value writes to the `FC` and `FD` bit fields, and turning Adaptive-Sync (`FD` 0x0001) back on, since that renegotiates the video link. Turning it off is allowed. After any `FC` write it puts bit 0x0080 back. It stops reading for 10 s when the display mode changes and drops commands older than 60 s. Nothing in here touches the firmware.
+
+Limits: only tested on my own XG27AQWMG, on Windows 11 with an AMD GPU over DisplayPort. The agent only runs while that user is logged in, because Windows gives no DDC/CI access to services or SSH sessions. On another model the agent still only writes what the capability string lists, but the names and value lists in the bridge are for this monitor.
+
+The checks workflow runs PSScriptAnalyzer and Pester tests on the agent (fake monitor, no hardware), and ruff and pytest on the bridge.
 
 Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. I went through the OSD setting by setting and checked every value on the screen.
