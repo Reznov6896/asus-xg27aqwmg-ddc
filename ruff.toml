@@ -1,0 +1,2 @@
+# Oldest Python still common on home servers (Ubuntu 22.04).
+target-version = "py310"

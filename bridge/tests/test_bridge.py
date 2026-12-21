@@ -1,0 +1,275 @@
+"""Tests of the bridge that need no monitor, no PC and no MQTT broker."""
+import os
+import re
+import sys
+import time
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import ddc_bridge as b
+
+AGENT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "windows-agent", "ddc-agent.ps1")
+SERIAL = "TEST0001"
+
+
+def agent_source():
+    with open(AGENT, encoding="ascii") as f:
+        return f.read()
+
+
+def agent_writable():
+    m = re.search(r"\$WRITABLE = @\((.*?)\)", agent_source(), re.DOTALL)
+    return {int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", m.group(1))}
+
+
+def agent_order_re():
+    m = re.search(r"\$f\.BaseName, '(.*?)'\)", agent_source())
+    return re.compile(m.group(1))
+
+
+@pytest.fixture
+def bridge(tmp_path):
+    cfg = b.load_config(environ={"DDC_PC_SSH": "user@192.0.2.10", "DDC_STATE_DIR": str(tmp_path)})
+    br = b.Bridge(cfg)
+    br.sent = []
+    br.send = lambda names: br.sent.extend(names)
+    br.sleep = lambda s: None
+    return br
+
+
+def with_monitor(br, codes, reachable=True):
+    br.load_state({"timestamp": int(time.time()), "monitors": [
+        {"serial": SERIAL, "reachable": reachable, "model": "ROG XG27AQWMG", "read_at": int(time.time()), "codes": codes}]})
+    return br
+
+
+def suffixes(br):
+    return [n.split("_", 2)[2] for n in br.sent]
+
+
+# ---------- configuration ----------
+def test_config_needs_pc(tmp_path):
+    with pytest.raises(ValueError):
+        b.load_config(environ={"DDC_STATE_DIR": str(tmp_path)})
+
+
+def test_config_environment_wins_over_file(tmp_path):
+    f = tmp_path / "c.env"
+    f.write_text("DDC_PC_SSH=a@192.0.2.1\nMQTT_PORT=1884\nNOT_A_SETTING=x\n", encoding="utf-8")
+    cfg = b.load_config(str(f), environ={"MQTT_PORT": "1999"})
+    assert cfg["DDC_PC_SSH"] == "a@192.0.2.1"
+    assert cfg["MQTT_PORT"] == "1999"
+    assert "NOT_A_SETTING" not in cfg
+
+
+def test_config_rejects_bad_number(tmp_path):
+    with pytest.raises(ValueError):
+        b.load_config(environ={"DDC_PC_SSH": "a@b", "DDC_SLOTS": "two"})
+
+
+# ---------- firmware version = maximum of FF ----------
+@pytest.mark.parametrize("ff, expected", [([32, 107], "MCM107"), ([32, 108], "MCM108"), ([32, 65535], "FF 32"), ([32], "FF 32")])
+def test_firmware_is_the_maximum_of_ff(ff, expected):
+    assert b.installed_firmware({"FF": ff}) == expected
+
+
+def test_firmware_missing():
+    assert b.installed_firmware({}) is None
+
+
+def test_firmware_latest_defaults_to_installed(bridge):
+    with_monitor(bridge, {"FF": [32, 108]})
+    s = bridge.slot_state("1")
+    assert (s["firmware_installed"], s["firmware_latest"], s["firmware"]) == ("MCM108", "MCM108", "MCM108")
+    bridge.firmware["XG27AQWMG"] = {"version": "MCM109"}
+    assert bridge.slot_state("1")["firmware_latest"] == "MCM109"
+
+
+# ---------- decoding the codes ----------
+def test_decode_bytes_and_bits(bridge):
+    with_monitor(bridge, {
+        "DC": [0x0107, 0xFFFF],      # low byte 7 = FPS, high byte 1 = sRGB
+        "FC": [0x0081, 0xFFFF],      # power LED on, USB hub standby bit set (= hub off in standby)
+        "FD": [0x2001, 0xFFFF],      # VRR on, external dimming on
+        "E2": [0x0102, 0xFFFF],      # HDR on, Gaming HDR
+        "AE": [14400, 0xFFFF],
+        "F2": [0x0304, 0xFFFF],      # static, blue
+        "ED": [0x0A02, 0xFFFF],      # 90 cm, 10 min
+    })
+    s = bridge.slot_state("1")
+    assert s["game_visual"] == "FPS"
+    assert s["color_space"] == "sRGB"
+    assert s["power_led"] == "ON"
+    assert s["usb_hub_standby"] == "OFF"
+    assert s["vrr"] == "ON"
+    assert s["external_dimming"] == "ON"
+    assert s["panel_dimming"] == "OFF"
+    assert s["hdr"] == "ON"
+    assert s["hdr_mode"] == "Gaming HDR"
+    assert s["refresh_received"] == 144.0
+    assert (s["aura_mode"], s["aura_color"]) == ("Static", "Blue")
+    assert (s["proximity"], s["proximity_delay"]) == ("90 cm", "10 min")
+
+
+def test_decode_sdr_and_no_signal(bridge):
+    with_monitor(bridge, {"E2": [0x0002, 0xFFFF], "AE": [0, 0xFFFF]})
+    s = bridge.slot_state("1")
+    assert s["hdr_mode"] == "SDR"
+    assert s["hdr"] == "ON"            # non-zero word, as on the monitor
+    assert s["refresh_received"] is None
+
+
+def test_decode_locked_and_unknown_values(bridge):
+    with_monitor(bridge, {"14": [216, 11], "E5": [254, 4], "60": [99, 18], "72": [1, 0xFFFF]})
+    s = bridge.slot_state("1")
+    assert s["color_temp"] == b.UNAVAILABLE
+    assert s["shadow_boost"] == b.UNAVAILABLE
+    assert s["input"] == "value 99"
+    assert s["gamma"] is None
+
+
+def test_unknown_codes_are_reported(bridge):
+    with_monitor(bridge, {"FA": [2, 3], "FC": [0x0800, 0xFFFF]})
+    s = bridge.slot_state("1")
+    assert s["unknown_codes_attr"] == {"code_FA": 2, "code_FC_bit_0800": 1}
+
+
+def test_empty_slot_has_all_keys(bridge):
+    with_monitor(bridge, {})
+    s = bridge.slot_state("2")
+    assert s["serial"] is None and s["reachable"] == "OFF"
+
+
+def test_stale_state_makes_monitor_unavailable(bridge):
+    bridge.load_state({"timestamp": int(time.time()) - 3600, "monitors": [{"serial": SERIAL, "reachable": True, "codes": {}}]})
+    assert bridge.available["1"] is False
+
+
+# ---------- commands from Home Assistant ----------
+@pytest.mark.parametrize("key, payload, expected", [
+    ("brightness", "55", "10_55"),
+    ("brightness", "54.6", "10_55"),
+    ("game_visual", "FPS", "DC_L7"),
+    ("color_space", "DCI-P3", "DC_H2"),
+    ("aura_color", "Blue", "F2_H3"),
+    ("osd_timeout", "30", "E9_L30"),
+    ("power_led", "ON", "FC_b1_1"),
+    ("mute", "OFF", "FC_b8_0"),
+    ("usb_hub_standby", "ON", "FC_b80_0"),    # inverted bit
+    ("usb_hub_standby", "OFF", "FC_b80_1"),
+    ("external_dimming", "OFF", "FD_b2000_0"),
+    ("pixel_cleaning", "PRESS", "FD_b10_1"),
+    ("input_hdmi1", "PRESS", "60_17"),
+    ("gameplus_position", "Position 3", "E8_3"),
+])
+def test_command_translation(bridge, key, payload, expected):
+    with_monitor(bridge, {})
+    bridge.execute(f"asus_ddc/1/{key}/set", payload)
+    assert suffixes(bridge) == [expected]
+
+
+def test_unavailable_option_writes_nothing(bridge):
+    with_monitor(bridge, {})
+    bridge.execute("asus_ddc/1/color_temp/set", b.UNAVAILABLE)
+    assert bridge.sent == []
+
+
+@pytest.mark.parametrize("topic", ["asus_ddc/1/vrr/set", "asus_ddc/1/hdr_mode/set", "asus_ddc/1/firmware/set",
+                                   "asus_ddc/1/not_a_setting/set", "asus_ddc/9/brightness/set", "other/1/brightness/set"])
+def test_refused_commands(bridge, topic):
+    with_monitor(bridge, {})
+    with pytest.raises(ValueError):
+        bridge.execute(topic, "ON")
+    assert bridge.sent == []
+
+
+def test_no_command_to_an_unreachable_monitor(bridge):
+    with_monitor(bridge, {}, reachable=False)
+    with pytest.raises(RuntimeError):
+        bridge.execute("asus_ddc/1/brightness/set", "50")
+    assert bridge.sent == []
+
+
+def test_malformed_order_is_refused(bridge):
+    with pytest.raises(ValueError):
+        bridge.new_order("bad serial", "10_5")
+    with pytest.raises(ValueError):
+        bridge.new_order(SERIAL, "10_123456")
+
+
+# ---------- the bridge never asks the agent for more than it allows ----------
+def written_codes():
+    return {row[3] for row in b.T if row[1] in ("number", "select", "switch", "button")}
+
+
+def test_every_written_code_is_writable_in_the_agent():
+    assert written_codes() <= agent_writable()
+
+
+def test_vrr_is_read_only_in_the_bridge():
+    for key, comp, _name, code, _kind, par, _icon, _unit in b.T:
+        if code == 0xFD and comp == "switch":
+            assert not par & 0x0001, key
+        if code == 0xFD and comp == "button":
+            assert not par.startswith("b1_"), key
+    assert 0x0001 not in b.PROFILE_BITS[0xFD]
+
+
+def test_orders_match_the_agent_pattern(bridge):
+    rx = agent_order_re()
+    for suffix in ("10_55", "FC_b80_0", "FD_b2000_1", "F2_H3", "E9_L30", "EC_255"):
+        assert rx.match(bridge.new_order(SERIAL, suffix))
+
+
+# ---------- profiles ----------
+def test_profile_round_trip(bridge):
+    codes = {"DC": [0x0004, 0xFFFF], "10": [40, 100], "60": [15, 18], "D6": [5, 5], "FC": [0x0081, 0xFFFF],
+             "FD": [0x0009, 0xFFFF], "E2": [0x0102, 0xFFFF]}
+    with_monitor(bridge, codes)
+    bridge.execute("asus_ddc/1/profile_save/set", "PRESS")
+    assert bridge.profiles["1"]["codes"]["10"] == 40
+    bridge.execute("asus_ddc/1/profile_load/set", "PRESS")
+    s = suffixes(bridge)
+    assert s[0] == "DC_4"                                      # picture mode first
+    assert "10_40" in s
+    assert "FC_b80_1" in s and "FC_b1_1" in s and "FD_b8_1" in s
+    assert not any(x.startswith(("60_", "D6_", "04_", "08_", "EC_", "E2_")) for x in s)
+    assert not any(x.startswith("FD_b1_") for x in s)          # never VRR
+
+
+def test_empty_profile_is_refused(bridge):
+    with_monitor(bridge, {})
+    with pytest.raises(RuntimeError):
+        bridge.execute("asus_ddc/1/profile_load/set", "PRESS")
+
+
+# ---------- discovery ----------
+def test_discovery_payloads(bridge):
+    with_monitor(bridge, {"FF": [32, 108]})
+    cfgs = bridge.configs("1")
+    uids = [row[1] for row in cfgs]
+    assert len(uids) == len(set(uids))
+    by_uid = {uid: (comp, cfg) for comp, uid, cfg in cfgs}
+    comp, cfg = by_uid["asus_ddc-1-brightness"]
+    assert comp == "number" and cfg["command_topic"] == "asus_ddc/1/brightness/set"
+    assert cfg["device"]["sw_version"] == "MCM108"
+    comp, cfg = by_uid["asus_ddc-1-gameplus_position"]
+    assert "state_topic" not in cfg and cfg["optimistic"] is True
+    comp, cfg = by_uid["asus_ddc-1-firmware_update"]
+    assert cfg["release_url"].endswith("/xg27aqwmg/helpdesk_bios/")
+    assert by_uid["asus_ddc-1-color_temp"][1]["options"][-1] == b.UNAVAILABLE
+
+
+def test_slot_assignment_is_kept(bridge):
+    with_monitor(bridge, {})
+    assert bridge.slot_of[SERIAL] == "1"
+    again = b.Bridge(bridge.cfg)
+    assert again.slot_of[SERIAL] == "1"
+
+
+@pytest.mark.parametrize("code, v, expected", [(0xB6, 6, "OLED"), (0xC8, 5, "MStar"), (0xDF, 0x0202, "2.2 (raw 0x0202)"),
+                                               (0x52, 0, "none"), (0x02, 2, "yes")])
+def test_standard_codes(code, v, expected):
+    assert b.read_standard(code, v) == expected
