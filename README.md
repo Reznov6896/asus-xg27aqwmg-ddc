@@ -1,12 +1,14 @@
-# ASUS ROG Strix OLED XG27AQWMG – DDC/CI VCP codes
+# ASUS ROG Strix OLED XG27AQWMG DDC/CI VCP codes
 
-Manufacturer-specific VCP codes for the XG27AQWMG. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. Couldn't find anything published for this model, so here's what I mapped.
+Manufacturer-specific VCP codes for the XG27AQWMG. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. Couldn't find anything published for this model, so here's what I mapped. Brightness, GameVisual modes, HDR, OLED care, Aura, the proximity sensor and the firmware version can all be read and set over DDC/CI, from a script or from Home Assistant.
+
+All codes below are also in [vcp-codes.json](vcp-codes.json) if you want to load them in your own tool.
 
 ![Home Assistant dashboard built on these codes](screenshots/ecran-replie.png)
 
 I read `AsusDisplayControlAPI.dll` from ASUS's own [asus-display-control](https://github.com/ASUS-Display/asus-display-control) tool statically (never ran it), then checked each code live while going through the OSD setting by setting. One unit only. Be careful with writes: a few codes reset settings or start an OLED care cycle.
 
-Done on Windows through `dxva2` (`GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeature`). DDC/CI only answers from the logged-in user session, a service or an SSH session gets no monitor handle.
+Done on Windows through `dxva2` (`GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeature`). DDC/CI only answers from the logged-in user session, a service or an SSH session gets no monitor handle. The codes live in the monitor's firmware, so `ddcutil getvcp` / `setvcp` on Linux should see the same values. I haven't tried it there.
 
 ## Standard codes
 

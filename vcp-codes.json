@@ -1,0 +1,122 @@
+{
+  "model": "ASUS ROG Strix OLED XG27AQWMG",
+  "firmware": [
+    "MCM107",
+    "MCM108"
+  ],
+  "source": "README.md of this repository",
+  "standard_codes": {
+    "10": "brightness",
+    "12": "contrast",
+    "14": "colour preset (11 = user)",
+    "16": "red gain",
+    "18": "green gain",
+    "1A": "blue gain",
+    "59": "six-axis saturation red",
+    "5A": "six-axis saturation yellow",
+    "5B": "six-axis saturation green",
+    "5C": "six-axis saturation cyan",
+    "5D": "six-axis saturation blue",
+    "5E": "six-axis saturation magenta",
+    "60": "input (15 DP, 17 HDMI 1, 18 HDMI 2)",
+    "62": "volume",
+    "72": "gamma",
+    "8D": "mute",
+    "AE": "refresh rate received, 1/100 Hz",
+    "C0": "panel hours",
+    "CA": "OSD open (2) / closed (1)",
+    "CC": "OSD language",
+    "D6": "power mode (reads 5 while on)",
+    "DC": "low byte = GameVisual mode, high byte = colour space",
+    "5F": "non-zero when the HDR mode is adjustable",
+    "04": "factory reset (write 1)",
+    "08": "colour reset (write 1)"
+  },
+  "asus_codes": {
+    "E1": {
+      "name": "Power saving",
+      "values": ""
+    },
+    "E2": {
+      "name": "HDR",
+      "values": "high byte 0 = SDR, 1 = HDR on; low byte = mode (1 Console HDR, 2 Gaming HDR, 3 Cinema HDR, 8 DisplayHDR 500 True Black)"
+    },
+    "E3": {
+      "name": "GamePlus crosshair",
+      "values": "0 off, 7–15"
+    },
+    "E4": {
+      "name": "GamePlus timer",
+      "values": "0 off, 30 / 40 / 50 / 60 / 90 s"
+    },
+    "E5": {
+      "name": "Shadow Boost",
+      "values": "0 off, 1–3, 4 dynamic"
+    },
+    "E6": {
+      "name": "Blue light filter in ASUS's table",
+      "values": "doesn't follow the OSD setting here"
+    },
+    "E7": {
+      "name": "Display alignment",
+      "values": ""
+    },
+    "E8": {
+      "name": "GamePlus position",
+      "values": "write only"
+    },
+    "E9": {
+      "name": "OSD",
+      "values": "high byte = transparency, low byte = timeout (s)"
+    },
+    "EA": {
+      "name": "FPS counter",
+      "values": "0 off, 1 number, 2 bar"
+    },
+    "EB": {
+      "name": "OSD navigation",
+      "values": "write only: 0 close, 1 open, 2–5 arrows, 6 OK, 7 back"
+    },
+    "EC": {
+      "name": "Reset picture mode",
+      "values": "write only: 1 current mode, 0xFF all modes"
+    },
+    "ED": {
+      "name": "Proximity sensor",
+      "values": "low byte = distance (0 off, 1 = 120 cm, 2 = 90 cm, 3 = 60 cm, 0xFF custom), high byte = turn-off delay in minutes"
+    },
+    "F2": {
+      "name": "Aura RGB",
+      "values": "low byte = effect (0 off, 1 Aura Sync, 2 rainbow, 3 colour cycle, 4 static, 5 breathing, 6 strobe), high byte = colour (1 red, 2 green, 3 blue, 4 cyan, 5 magenta, 6 yellow)"
+    },
+    "F8": {
+      "name": "Pixel cleaning reminder",
+      "values": "hours, 0 off (2 / 4 / 8)"
+    },
+    "F9": {
+      "name": "Screen move",
+      "values": "0 off, 1 light, 2 middle, 3 strong"
+    },
+    "FC": {
+      "name": "Bit field",
+      "values": "0x0001 power LED, 0x0002 power key lock, 0x0004 key lock, 0x0008 mute (toggles together with `8D`), 0x0010 auto input detection, 0x0080 USB hub in standby (1 = off)"
+    },
+    "FD": {
+      "name": "Bit field (OLED care)",
+      "values": "0x0001 VRR / Adaptive-Sync, 0x0002 ASCR, 0x0004 GamePlus sniper, 0x0008 and 0x2000 the two dimming controls (see below), 0x0010 start pixel cleaning, 0x0020 logo detection, 0x0040 uniform brightness, 0x0100 uniformity, 0x0800 taskbar detection, 0x1000 boundary detection, 0x4000 global dimming"
+    },
+    "FF": {
+      "name": "Firmware version",
+      "values": "the version is the maximum, not the value: reads 32 / 107 on MCM107 and 32 / 108 on MCM108"
+    }
+  },
+  "unidentified": [
+    "FA",
+    "FB",
+    "EE",
+    "EF",
+    "F0",
+    "61",
+    "FC bit 0x0800"
+  ]
+}
