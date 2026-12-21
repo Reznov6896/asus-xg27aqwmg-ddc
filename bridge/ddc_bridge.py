@@ -36,6 +36,7 @@ DEFAULTS = {
     "DDC_SLOTS": "2",                          # how many monitors (Home Assistant devices "Monitor 1", "Monitor 2"...)
     "DDC_PROFILES": "5",
     "DDC_FIRMWARE_CHECK": "1",                 # 1 = ask ASUS's support API once a day for the latest firmware
+    "DDC_ALLOWED_MODELS": "XG27AQWMG",         # ASUS models that get the ASUS table (comma separated); others: standard codes
 }
 PERIOD = 10              # s between two reads of state.json
 FRESH = 60               # older state.json: agent stopped, session closed or PC off
@@ -74,6 +75,15 @@ LANGUAGE = {1: "Chinese (traditional)", 2: "English", 3: "French", 4: "German", 
 UNAVAILABLE = "Unavailable"
 # only these can be LOCKED by the monitor (in sRGB Cal, colour temperature reads 216 and Shadow Boost 254)
 LOCKABLE = {"color_temp", "shadow_boost", "game_visual"}
+# codes whose meaning was mapped on the XG27AQWMG only: published for an allowed ASUS model, never for another monitor
+ASUS_ONLY_LOW = {0x5F, 0x72, 0xC5, 0xDC}
+# buttons that reset settings, start an OLED care cycle or turn the panel off: disabled until the user enables them
+DANGEROUS = {"factory_reset", "color_reset", "reset_mode", "reset_all_modes", "pixel_cleaning", "power_off"}
+
+
+def asus_only(code):
+    return code >= 0xE0 or code in ASUS_ONLY_LOW
+
 
 T = [
     # key, component, name, code, kind, parameter (options | (min, max, step) | mask | value), icon, unit
@@ -206,6 +216,7 @@ def load_config(path=None, environ=None):
     cfg.update({k: environ[k] for k in DEFAULTS if k in environ})
     if not cfg["DDC_PC_SSH"]:
         raise ValueError("DDC_PC_SSH is not set (user@host of the Windows PC)")
+    cfg["DDC_ALLOWED_MODELS"] = cfg["DDC_ALLOWED_MODELS"].upper()
     for k in ("MQTT_PORT", "DDC_SLOTS", "DDC_PROFILES"):
         if not cfg[k].isdigit() or int(cfg[k]) < 1:
             raise ValueError(f"{k} must be a positive number")
@@ -286,6 +297,10 @@ class Bridge:
         self.f_profiles = os.path.join(d, "profiles.json")
         self.f_firmware = os.path.join(d, "firmware.json")
         self.f_heartbeat = os.path.join(d, "heartbeat.json")
+        self.f_kinds = os.path.join(d, "kinds.json")
+        self.allowed_models = [m.strip() for m in cfg["DDC_ALLOWED_MODELS"].split(",") if m.strip()]
+        # slot -> "asus" | "standard", kept while the PC is off so the ASUS entities don't disappear with it
+        self.kinds = read_json(self.f_kinds, {})
         self.ssh_base = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "LogLevel=ERROR",
                          "-o", "ControlMaster=auto", "-o", "ControlPath=" + os.path.join(d, "ssh-control"),
                          "-o", "ControlPersist=300"]
@@ -311,7 +326,8 @@ class Bridge:
     def firmware_watch(self):
         """Separate thread: one ASUS lookup per day and per model seen; never blocks the main loop."""
         while True:
-            for mod in sorted({short_model(e.get("model")) for e in list(self.monitors.values())} - {None}):
+            allowed = [e for e in list(self.monitors.values()) if self.is_allowed(e)]
+            for mod in sorted({short_model(e.get("model")) for e in allowed} - {None}):
                 try:
                     v = asus_latest(mod)
                     if v:
@@ -362,11 +378,24 @@ class Bridge:
                     write_json(self.f_slots, self.slot_of)
                 log(f"monitor {s} put in slot {free[0]}")
             seen[self.slot_of[s]] = e
+            kind = "asus" if self.is_allowed(e) else "standard"
+            if self.kinds.get(self.slot_of[s]) != kind:
+                self.kinds[self.slot_of[s]] = kind
+                if not self.dry_run:
+                    write_json(self.f_kinds, self.kinds)
         self.monitors = seen
         for x in self.slots:
             e = seen.get(x)
             self.available[x] = bool(fresh and e and e.get("reachable"))
         return fresh
+
+    def is_allowed(self, e):
+        """ASUS table only for a monitor that says it is ASUS (EDID maker AUS) and whose model is allowed."""
+        model = (e.get("model") or "").upper()
+        return e.get("maker") == "AUS" and any(m in model for m in self.allowed_models)
+
+    def kind(self, x):
+        return self.kinds.get(x, "standard")
 
     def session_open(self):
         # explorer.exe running = a Windows session is open (the scheduled task should have started the agent)
@@ -487,11 +516,12 @@ class Bridge:
     # ---------- discovery ----------
     def device(self, x):
         e = self.monitors.get(x) or {}
-        d = {"identifiers": [f"{self.base}-slot-{x}"], "name": "Monitor " + x, "manufacturer": "ASUS",
+        maker = "ASUS" if e.get("maker") == "AUS" or (not e and self.kind(x) == "asus") else (e.get("maker") or "unknown")
+        d = {"identifiers": [f"{self.base}-slot-{x}"], "name": "Monitor " + x, "manufacturer": maker,
              "model": e.get("model") or "waiting for a monitor"}
         if e.get("serial"):
             d["serial_number"] = e["serial"]
-        fw = installed_firmware(e.get("codes") or {})
+        fw = installed_firmware(e.get("codes") or {}) if self.kind(x) == "asus" else None
         if fw:
             d["sw_version"] = fw
         return d
@@ -512,9 +542,14 @@ class Bridge:
         return comp, uid, cfg
 
     def configs(self, x):
+        """Discovery configs; an entity this monitor must not have comes back with cfg None (= removed from HA)."""
         res = []
+        asus = self.kind(x) == "asus"
         state_topic = f"{self.base}/{x}/state"
         for key, comp, name, code, kind, par, icon, unit in T:
+            if asus_only(code) and not asus:
+                res.append((comp, f"{self.base}-{x}-{key}", None))
+                continue
             ex = {"icon": icon}
             if unit and comp in ("number", "sensor"):
                 ex["unit_of_measurement"] = unit
@@ -526,6 +561,8 @@ class Bridge:
                     ex["optimistic"] = True
             elif comp == "button":
                 ex["payload_press"] = "PRESS"
+            if key in DANGEROUS:
+                ex.update({"enabled_by_default": False, "entity_category": "config"})
             if key == "panel_hours":
                 ex.update({"state_class": "total_increasing", "device_class": "duration"})
             comp_, uid, cfg = self.entity(x, comp, key, name, ex)
@@ -556,7 +593,10 @@ class Bridge:
         mc = short_model((self.monitors.get(x) or {}).get("model"))
         if mc:
             upd["release_url"] = ASUS_PAGE.format(mc.lower())
-        res.append(self.entity(x, "update", "firmware_update", "Firmware", upd))
+        if asus:
+            res.append(self.entity(x, "update", "firmware_update", "Firmware", upd))
+        else:
+            res.append(("update", f"{self.base}-{x}-firmware_update", None))
         res.append(self.entity(x, "sensor", "standard_codes", "Standard codes",
                                {"icon": "mdi:book-open-variant", "entity_category": "diagnostic",
                                 "json_attributes_topic": state_topic,
@@ -593,6 +633,11 @@ class Bridge:
         if not m or m.group(1) not in self.slots:
             raise ValueError("unknown topic")
         x, key = m.group(1), m.group(2)
+        row = next((t for t in T if t[0] == key), None)
+        if (key in ("profile_load", "profile_save") or (row and row[1] == "button")) and val != "PRESS":
+            raise ValueError(f"button {key} needs PRESS, got {val[:20]!r}")
+        if row and asus_only(row[3]) and self.kind(x) != "asus":
+            raise ValueError(f"{key} is only for an allowed ASUS model")
         if key == "profile":
             for i in range(1, self.n_profiles + 1):
                 if val == self.profile_label(str(i)):
@@ -608,7 +653,6 @@ class Bridge:
         if key == "profile_save":
             self.save_profile(x)
             return
-        row = next((t for t in T if t[0] == key), None)
         if not row:
             raise ValueError("unknown setting: " + key)
         key, comp, _name, code, kind, par, _icon, _unit = row
@@ -623,9 +667,17 @@ class Bridge:
                 return                      # "Unavailable": nothing to write
             n = inv[val]
         elif comp == "switch":
+            if val not in ("ON", "OFF"):
+                raise ValueError(f"{key} takes ON or OFF, got {val[:20]!r}")
             n = 1 if val == "ON" else 0
         else:
-            n = round(float(val))
+            try:
+                f = float(val)
+            except ValueError:
+                raise ValueError(f"{key} takes a number, got {val[:20]!r}") from None
+            if not par[0] <= f <= par[1]:      # also refuses nan and inf
+                raise ValueError(f"{key} must be between {par[0]} and {par[1]}, got {val[:20]!r}")
+            n = round(f)
         if kind == "b":
             suf = f"b{par:X}_{n}"
         elif kind == "bi":
@@ -642,18 +694,19 @@ class Bridge:
         codes = p.get("codes")
         if not codes:
             raise RuntimeError(f"profile {k} is empty")
-        dc = codes.get(hx(0xDC))
+        asus = self.kind(x) == "asus"
+        dc = codes.get(hx(0xDC)) if asus else None
         if dc is not None:
             self.send([self.new_order(serial, f"DC_{int(dc)}")])
             self.sleep(3)                   # the picture mode goes first, it brings its own settings with it
         names = []
         for c in PROFILE_VALUES:
             v = codes.get(hx(c))
-            if v is not None:
+            if v is not None and (asus or not asus_only(c)):
                 names.append(self.new_order(serial, f"{hx(c)}_{int(v)}"))
         for c, masks in PROFILE_BITS.items():
             v = codes.get(hx(c))
-            if v is None:
+            if v is None or not asus:
                 continue
             for m in masks:
                 names.append(self.new_order(serial, f"{hx(c)}_b{m:X}_{1 if int(v) & m else 0}"))
@@ -664,12 +717,13 @@ class Bridge:
         k = self.chosen_profile[x]
         e = self.monitors.get(x) or {}
         codes = e.get("codes") or {}
+        asus = self.kind(x) == "asus"
         keep = {}
         for c in [0xDC] + PROFILE_VALUES + list(PROFILE_BITS):
             v = code_value(codes, c)
-            if v is not None:
+            if v is not None and (asus or not asus_only(c)):
                 keep[hx(c)] = v
-        if hx(0xDC) not in keep:
+        if not keep or (asus and hx(0xDC) not in keep):
             raise RuntimeError("incomplete reading, profile not saved")
         p = self.profiles[k]
         p["codes"] = keep
@@ -699,18 +753,25 @@ class Bridge:
             self.cmd.put(("__read__", ""))
 
         def on_message(cl, ud, msg):
-            if msg.topic == self.disco + "/status":
-                if msg.payload.decode(errors="replace") == "online":
-                    self.published.clear()
-                    self.cmd.put(("__read__", ""))
-                return
-            self.cmd.put((msg.topic, msg.payload.decode(errors="replace")))
+            self.handle_message(msg.topic, msg.payload.decode(errors="replace"), msg.retain)
 
         c.on_connect = on_connect
         c.on_message = on_message
         c.connect(self.cfg["MQTT_HOST"], int(self.cfg["MQTT_PORT"]), 60)
         c.loop_start()
         self.mq = c
+
+    def handle_message(self, topic, payload, retain):
+        if topic == self.disco + "/status":
+            if payload == "online":
+                self.published.clear()
+                self.cmd.put(("__read__", ""))
+            return
+        if retain and topic.endswith("/set"):
+            # a retained command would run again at every reconnect (a retained factory reset, for example)
+            log(f"retained command ignored: {topic}")
+            return
+        self.cmd.put((topic, payload))
 
     def _config(self, t, cfg):
         payload = "" if cfg is None else json.dumps(cfg, ensure_ascii=False, sort_keys=True)
@@ -740,7 +801,7 @@ class Bridge:
         for x in self.slots:
             print(f"== slot {x}: {'available' if self.available[x] else 'unavailable'}")
             print(json.dumps(self.slot_state(x), ensure_ascii=False, indent=1))
-            print(f"entities that would be published: {len(self.configs(x))}")
+            print(f"entities that would be published: {sum(1 for c in self.configs(x) if c[2] is not None)}")
         print("test: nothing published, nothing written")
 
     def service(self):

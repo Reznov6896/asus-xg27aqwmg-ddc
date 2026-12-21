@@ -39,10 +39,14 @@ def bridge(tmp_path):
     return br
 
 
-def with_monitor(br, codes, reachable=True):
+def with_monitor(br, codes, reachable=True, maker="AUS", model="ROG XG27AQWMG"):
     br.load_state({"timestamp": int(time.time()), "monitors": [
-        {"serial": SERIAL, "reachable": reachable, "model": "ROG XG27AQWMG", "read_at": int(time.time()), "codes": codes}]})
+        {"serial": SERIAL, "reachable": reachable, "maker": maker, "model": model, "read_at": int(time.time()), "codes": codes}]})
     return br
+
+
+def published(br, x="1"):
+    return {uid: (comp, cfg) for comp, uid, cfg in br.configs(x) if cfg is not None}
 
 
 def suffixes(br):
@@ -273,3 +277,99 @@ def test_slot_assignment_is_kept(bridge):
                                                (0x52, 0, "none"), (0x02, 2, "yes")])
 def test_standard_codes(code, v, expected):
     assert b.read_standard(code, v) == expected
+
+
+# ---------- retained commands, strict payloads ----------
+def test_retained_command_is_ignored(bridge):
+    bridge.handle_message("asus_ddc/1/factory_reset/set", "PRESS", True)
+    assert bridge.cmd.empty()
+    bridge.handle_message("asus_ddc/1/factory_reset/set", "PRESS", False)
+    assert bridge.cmd.get_nowait() == ("asus_ddc/1/factory_reset/set", "PRESS")
+
+
+def test_ha_restart_triggers_a_reading(bridge):
+    bridge.handle_message("homeassistant/status", "online", True)
+    assert bridge.cmd.get_nowait() == ("__read__", "")
+
+
+@pytest.mark.parametrize("key", ["factory_reset", "pixel_cleaning", "input_hdmi1", "profile_load", "profile_save"])
+@pytest.mark.parametrize("payload", ["", "ON", "press", "PRESS "])
+def test_button_needs_exactly_press(bridge, key, payload):
+    with_monitor(bridge, {"DC": [4, 0xFFFF]})
+    with pytest.raises(ValueError):
+        bridge.execute(f"asus_ddc/1/{key}/set", payload)
+    assert bridge.sent == []
+
+
+@pytest.mark.parametrize("key, payload", [("power_led", "1"), ("power_led", "on"), ("mute", ""),
+                                          ("brightness", "101"), ("brightness", "-1"), ("brightness", "nan"),
+                                          ("brightness", "inf"), ("brightness", "abc"), ("osd_timeout", "5")])
+def test_bad_values_are_refused(bridge, key, payload):
+    with_monitor(bridge, {})
+    with pytest.raises(ValueError):
+        bridge.execute(f"asus_ddc/1/{key}/set", payload)
+    assert bridge.sent == []
+
+
+# ---------- dangerous buttons ----------
+def test_dangerous_buttons_are_disabled_by_default(bridge):
+    with_monitor(bridge, {})
+    cfgs = published(bridge)
+    for key in ("factory_reset", "color_reset", "reset_mode", "reset_all_modes", "pixel_cleaning", "power_off"):
+        cfg = cfgs[f"asus_ddc-1-{key}"][1]
+        assert cfg["enabled_by_default"] is False, key
+        assert cfg["entity_category"] == "config", key
+    for key in ("power_on", "input_dp", "profile_load"):
+        assert "enabled_by_default" not in cfgs[f"asus_ddc-1-{key}"][1], key
+
+
+# ---------- other monitors: standard codes only ----------
+ASUS_KEYS = ("game_visual", "color_space", "gamma", "shadow_boost", "aura_mode", "pixel_cleaning", "usb_hub_standby",
+             "reset_mode", "firmware", "firmware_update", "hdr_mode", "hdr_adjustable")
+
+
+@pytest.mark.parametrize("maker, model", [("DEL", "DELL U2720Q"), ("AUS", "VG27AQ"), ("", "ROG XG27AQWMG"), (None, "XG27AQWMG")])
+def test_other_monitor_gets_standard_entities_only(bridge, maker, model):
+    with_monitor(bridge, {"FF": [32, 108]}, maker=maker, model=model)
+    cfgs = published(bridge)
+    for key in ("brightness", "contrast", "color_temp", "volume", "input", "osd_language", "factory_reset", "panel_hours"):
+        assert f"asus_ddc-1-{key}" in cfgs, key
+    for key in ASUS_KEYS:
+        assert f"asus_ddc-1-{key}" not in cfgs, key
+    removed = {uid for comp, uid, cfg in bridge.configs("1") if cfg is None}
+    assert "asus_ddc-1-aura_mode" in removed
+    assert "sw_version" not in cfgs["asus_ddc-1-brightness"][1]["device"]
+
+
+def test_other_monitor_refuses_asus_commands(bridge):
+    with_monitor(bridge, {}, maker="DEL", model="DELL U2720Q")
+    for key, payload in (("aura_mode", "Static"), ("usb_hub_standby", "ON"), ("pixel_cleaning", "PRESS"), ("game_visual", "FPS")):
+        with pytest.raises(ValueError):
+            bridge.execute(f"asus_ddc/1/{key}/set", payload)
+    bridge.execute("asus_ddc/1/brightness/set", "40")
+    assert suffixes(bridge) == ["10_40"]
+
+
+def test_other_monitor_profile_has_standard_codes_only(bridge):
+    codes = {"DC": [0x0004, 0xFFFF], "10": [40, 100], "E5": [1, 4], "FC": [0x0081, 0xFFFF], "FD": [0x0009, 0xFFFF]}
+    with_monitor(bridge, codes, maker="DEL", model="DELL U2720Q")
+    bridge.execute("asus_ddc/1/profile_save/set", "PRESS")
+    assert set(bridge.profiles["1"]["codes"]) == {"10"}
+    bridge.profiles["1"]["codes"] = {"DC": 4, "10": 40, "E5": 1, "FC": 0x81, "FD": 9}   # e.g. saved from an ASUS
+    bridge.execute("asus_ddc/1/profile_load/set", "PRESS")
+    assert suffixes(bridge) == ["10_40"]
+
+
+def test_allowed_models_setting(tmp_path):
+    cfg = b.load_config(environ={"DDC_PC_SSH": "u@192.0.2.10", "DDC_STATE_DIR": str(tmp_path),
+                                 "DDC_ALLOWED_MODELS": "xg27aqwmg,PG27UCDM"})
+    br = b.Bridge(cfg)
+    assert br.is_allowed({"maker": "AUS", "model": "ROG PG27UCDM"})
+    assert not br.is_allowed({"maker": "AUS", "model": "VG27AQ"})
+
+
+def test_slot_kind_survives_the_pc_being_off(bridge):
+    with_monitor(bridge, {})
+    bridge.load_state({"timestamp": 0, "monitors": []})
+    assert "asus_ddc-1-aura_mode" in published(bridge)
+    assert b.Bridge(bridge.cfg).kind("1") == "asus"
