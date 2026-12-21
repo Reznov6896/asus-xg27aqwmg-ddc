@@ -1,8 +1,8 @@
 # ASUS ROG Strix OLED XG27AQWMG DDC/CI VCP codes
 
-Manufacturer-specific VCP codes for the XG27AQWMG. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. Couldn't find anything published for this model, so here's what I mapped. Brightness, GameVisual modes, HDR, OLED care, Aura, the proximity sensor and the firmware version can all be read and set over DDC/CI, from a script or from Home Assistant.
+Manufacturer-specific VCP codes for the XG27AQWMG. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. Couldn't find anything published for this model, so here's what I mapped. Brightness, GameVisual modes, HDR, OLED care, Aura, the proximity sensor and the firmware version can all be read over DDC/CI, and most of them set, from a script or from Home Assistant.
 
-All codes below are also in [vcp-codes.json](vcp-codes.json) if you want to load them in your own tool.
+The codes are also in [vcp-codes.json](vcp-codes.json) if you want to load them in your own tool.
 
 ![Home Assistant dashboard built on these codes](screenshots/ecran-replie.png)
 

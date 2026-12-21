@@ -1,0 +1,24 @@
+name: Report from another monitor
+description: Codes read on another ASUS model, or an unidentified code you figured out
+labels: [report]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Monitor model and firmware
+      placeholder: e.g. PG27UCDM, MCM104
+    validations:
+      required: true
+  - type: textarea
+    id: capabilities
+    attributes:
+      label: Capability string
+      description: Output of `ddcutil capabilities` or of your tool, as is
+      render: text
+  - type: textarea
+    id: codes
+    attributes:
+      label: What you found
+      description: Code, value, and what changed in the OSD when it changed
+    validations:
+      required: true
