@@ -12,7 +12,7 @@ Done on Windows through `dxva2` (`GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeat
 
 ## Standard codes
 
-These behave as expected: `10` brightness, `12` contrast, `14` colour preset (11 = user), `16` / `18` / `1A` RGB gain, `59`–`5E` six-axis saturation, `60` input (15 DP, 17 HDMI 1, 18 HDMI 2), `62` volume, `72` gamma, `8D` mute, `AE` refresh rate received by the monitor in 1/100 Hz (sometimes drops to 0 with a signal present, no idea why yet), `C0` panel hours, `CA` OSD open (2) / closed (1), `CC` OSD language, `D6` power mode.
+These behave as expected: `10` brightness, `12` contrast, `14` colour preset (11 = user), `16` / `18` / `1A` RGB gain, `59`-`5E` six-axis saturation, `60` input (15 DP, 17 HDMI 1, 18 HDMI 2), `62` volume, `72` gamma, `8D` mute, `AE` refresh rate received by the monitor in 1/100 Hz (sometimes drops to 0 with a signal present, no idea why yet), `C0` panel hours, `CA` OSD open (2) / closed (1), `CC` OSD language, `D6` power mode.
 
 A few quirks:
 
@@ -20,7 +20,7 @@ A few quirks:
 - `DC` low byte is the GameVisual mode, ASUS numbering: 1 Cinema, 2 Scenery, 4 User, 5 Racing, 6 RTS/RPG, 7 FPS, 8 MOBA, 9 Night Vision, 10 sRGB Cal (no 3 on this model). High byte is the colour space: 0 wide gamut, 1 sRGB, 2 DCI-P3. Write the whole word, otherwise you reset the colour space.
 - Each GameVisual mode keeps its own brightness, colour temperature, gamma and Shadow Boost. In sRGB Cal, `14` reads 216 and `E5` reads 254, both locked.
 - `04` (factory reset) and `08` (colour reset) take 1.
-- The blue light filter has no code of its own. The monitor just lowers `1A` (93 / 90 / 87 / 65 for levels 1–4) and puts it back when you turn it off.
+- The blue light filter has no code of its own. The monitor just lowers `1A` (93 / 90 / 87 / 65 for levels 1-4) and puts it back when you turn it off.
 - `5F` is non-zero when the HDR mode is adjustable (uniform brightness, contrast and Vivid Pixel unlocked).
 
 ## ASUS codes
@@ -29,15 +29,15 @@ A few quirks:
 | --- | --- | --- |
 | `E1` | Power saving | |
 | `E2` | HDR | high byte 0 = SDR, 1 = HDR on; low byte = mode (1 Console HDR, 2 Gaming HDR, 3 Cinema HDR, 8 DisplayHDR 500 True Black) |
-| `E3` | GamePlus crosshair | 0 off, 7–15 |
+| `E3` | GamePlus crosshair | 0 off, 7-15 |
 | `E4` | GamePlus timer | 0 off, 30 / 40 / 50 / 60 / 90 s |
-| `E5` | Shadow Boost | 0 off, 1–3, 4 dynamic |
+| `E5` | Shadow Boost | 0 off, 1-3, 4 dynamic |
 | `E6` | Blue light filter in ASUS's table | doesn't follow the OSD setting here |
 | `E7` | Display alignment | |
 | `E8` | GamePlus position | write only |
 | `E9` | OSD | high byte = transparency, low byte = timeout (s) |
 | `EA` | FPS counter | 0 off, 1 number, 2 bar |
-| `EB` | OSD navigation | write only: 0 close, 1 open, 2–5 arrows, 6 OK, 7 back |
+| `EB` | OSD navigation | write only: 0 close, 1 open, 2-5 arrows, 6 OK, 7 back |
 | `EC` | Reset picture mode | write only: 1 current mode, 0xFF all modes |
 | `ED` | Proximity sensor | low byte = distance (0 off, 1 = 120 cm, 2 = 90 cm, 3 = 60 cm, 0xFF custom), high byte = turn-off delay in minutes |
 | `F2` | Aura RGB | low byte = effect (0 off, 1 Aura Sync, 2 rainbow, 3 colour cycle, 4 static, 5 breathing, 6 strobe), high byte = colour (1 red, 2 green, 3 blue, 4 cyan, 5 magenta, 6 yellow) |
@@ -54,7 +54,7 @@ ASUS labels `FD` 0x0008 "panel dimming" and 0x2000 "external dimming". Toggling 
 
 ## Not identified
 
-`FA` (0–3), `FB` (0x0404 out of the box, 0x0707 after a factory reset, 0x0102 after the MCM108 update), `EE`, `EF` (177), `F0`, `61` (1–2), and bit 0x0800 of `FC`. None of them changed while I went through every OSD menu. If you know what they are, please say.
+`FA` (0-3), `FB` (0x0404 out of the box, 0x0707 after a factory reset, 0x0102 after the MCM108 update), `EE`, `EF` (177), `F0`, `61` (1-2), and bit 0x0800 of `FC`. None of them changed while I went through every OSD menu. If you know what they are, please say.
 
 Some settings don't show up in any code at all: sniper magnification and colour, the stopwatch, aspect control, OLED anti-flicker, and the custom proximity distance.
 
@@ -90,17 +90,20 @@ The bridge in this repo publishes English names. The dashboard itself isn't incl
 
 You need a Windows PC with the monitor plugged in and DDC/CI on in the OSD, the OpenSSH server on that PC (default cmd shell, key login), and a Linux machine with Python 3.10 or newer, an MQTT broker and Home Assistant's MQTT integration.
 
-1. Windows agent. Copy `windows-agent` to the PC. To check that DDC/CI answers before installing anything, `powershell -ExecutionPolicy Bypass -File .\ddc-agent.ps1 -Mode once` prints one reading as JSON and writes nothing. Then, from PowerShell run as administrator by the user who sits at the monitor:
+1. Windows agent. Copy `windows-agent` to the PC. To check that DDC/CI answers before installing anything, `powershell -ExecutionPolicy Bypass -File .\ddc-agent.ps1 -Mode once` prints one reading as JSON (log lines go to stderr) and writes nothing. Then, from PowerShell run as administrator by the user who sits at the monitor:
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agent.ps1 -Action install
    ```
 
-   This creates a `DDC-Agent` task that starts the agent at logon, not elevated, with no window. `-Action status` shows the task, the process and the age of `state.json`. `-Action uninstall` removes the task and `C:\ProgramData\ddc-agent`. `watch-codes.ps1` prints every code that changes while you go through the OSD, which is how I mapped them.
+   This creates a `DDC-Agent` task that starts the agent at logon, not elevated, with no window, and limits `C:\ProgramData\ddc-agent\commands` to SYSTEM, Administrators and that user. `-Action status` shows the task, the process and the age of `state.json`. `-Action uninstall` removes the task and the agent's own files, and leaves anything else in that folder alone. `watch-codes.ps1` prints every code that changes while you go through the OSD, which is how I mapped them.
 
-2. Bridge. On the Linux machine, check that `ssh user@pc` logs in without a prompt, then:
+2. SSH account. The bridge reads `state.json` and drops commands in `commands\` over SSH, so the account it logs in with has to be the agent's user or an administrator. If it's an administrator, Windows OpenSSH ignores `~\.ssh\authorized_keys` and only reads the key from `C:\ProgramData\ssh\administrators_authorized_keys`. Check that `ssh user@pc` logs in without a prompt before going further.
+
+3. Bridge. Clone this repo into `~/asus-xg27aqwmg-ddc` on the Linux machine (the systemd unit expects that path), then:
 
    ```sh
+   cd ~/asus-xg27aqwmg-ddc
    python3 -m venv ~/.venvs/ddc-bridge
    ~/.venvs/ddc-bridge/bin/pip install -r bridge/requirements.txt
    cp bridge/config.example.env bridge/config.env    # set DDC_PC_SSH and the MQTT login
@@ -109,14 +112,18 @@ You need a Windows PC with the monitor plugged in and DDC/CI on in the OSD, the 
 
    `test` prints what would be published and sends nothing. To keep it running, use the systemd user unit in `bridge/ddc-bridge.service` (steps are in the file).
 
-3. Home Assistant. Nothing to set up: MQTT discovery creates a `Monitor 1` and a `Monitor 2` device (one per monitor, kept by EDID serial) and a `Monitor shown` select for a dashboard that switches between them. Five profiles save and load the picture settings.
+4. Home Assistant. Nothing to set up: MQTT discovery creates a `Monitor 1` and a `Monitor 2` device (one per monitor, kept by EDID serial) and a `Monitor shown` select for a dashboard that switches between them. Five profiles save and load the picture settings.
 
-Settings, from the environment or the config file: `DDC_PC_SSH`, `DDC_PC_DIR`, `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD`, and optionally `DDC_STATE_DIR`, `DDC_BASE_TOPIC`, `DDC_DISCOVERY_PREFIX`, `DDC_SLOTS`, `DDC_PROFILES`, `DDC_FIRMWARE_CHECK` (0 to never ask ASUS).
+Settings, from the environment or the config file: `DDC_PC_SSH`, `DDC_PC_DIR`, `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD`, and optionally `DDC_STATE_DIR`, `DDC_BASE_TOPIC`, `DDC_DISCOVERY_PREFIX`, `DDC_SLOTS`, `DDC_PROFILES`, `DDC_FIRMWARE_CHECK` (0 to never ask ASUS), `DDC_ALLOWED_MODELS`.
 
-Whatever the bridge sends, the agent refuses codes outside its writable list, values the capability string doesn't allow (or above the maximum the monitor reports), whole-value writes to the `FC` and `FD` bit fields, and turning Adaptive-Sync (`FD` 0x0001) back on, since that renegotiates the video link. Turning it off is allowed. After any `FC` write it puts bit 0x0080 back. It stops reading for 10 s when the display mode changes and drops commands older than 60 s. Nothing in here touches the firmware.
+Six buttons are disabled when they first show up, with the device's configuration entities: Factory reset (`04`), Color reset (`08`), Reset current picture mode and Reset all picture modes (`EC`), Start pixel cleaning (`FD` 0x0010) and Turn off (`D6`). Enable the ones you want in Home Assistant, and if you put them on a dashboard, add a confirmation to the tap action. The bridge ignores retained commands, so a press can't run again when it reconnects to MQTT, and it only acts on the exact `PRESS` payload.
 
-Limits: only tested on my own XG27AQWMG, on Windows 11 with an AMD GPU over DisplayPort. The agent only runs while that user is logged in, because Windows gives no DDC/CI access to services or SSH sessions. On another model the agent still only writes what the capability string lists, but the names and value lists in the bridge are for this monitor.
+Whatever the bridge sends, the agent refuses codes outside its writable list, values the capability string doesn't allow (or above the maximum the monitor reports), whole-value or multi-bit writes to the `FC` and `FD` bit fields, and turning Adaptive-Sync (`FD` 0x0001) back on, since that renegotiates the video link. Turning it off is allowed. After any `FC` write it puts bit 0x0080 back. It stops reading for 10 s when the display mode changes and drops commands older than 60 s. Nothing in here touches the firmware.
 
-The checks workflow runs PSScriptAnalyzer and Pester tests on the agent (fake monitor, no hardware), and ruff and pytest on the bridge.
+Other monitors: the ASUS codes (`E0` to `FF`, `5F`, `C5`) are only written to a monitor whose EDID says ASUS (`AUS`) and whose model is in the agent's `-AllowedModels` (default `XG27AQWMG`, add one with `install-agent.ps1 -AllowedModels "XG27AQWMG,OTHER"`). Any other monitor only gets standard MCCS codes, and for it the bridge only publishes brightness, contrast, colour preset, RGB gain, saturation, input, volume, OSD language, power and the readings (`DDC_ALLOWED_MODELS` on the bridge side). Before you add a model to either list, read its capability string and compare with the tables above.
+
+Limits: only tested on my own XG27AQWMG, on Windows 11 with an AMD GPU over DisplayPort. The agent only runs while that user is logged in, because Windows gives no DDC/CI access to services or SSH sessions.
+
+The checks workflow runs PSScriptAnalyzer and Pester tests on the agent (fake monitor, no hardware) under PowerShell 7 and Windows PowerShell 5.1, and ruff and pytest on the bridge.
 
 Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. I went through the OSD setting by setting and checked every value on the screen.

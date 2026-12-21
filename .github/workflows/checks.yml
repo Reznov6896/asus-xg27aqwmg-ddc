@@ -7,6 +7,9 @@ on:
     - cron: "0 4 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   markdown:
     runs-on: ubuntu-latest
@@ -47,6 +50,33 @@ jobs:
       - name: Pester (agent safety checks, fake monitor)
         shell: pwsh
         run: |
+          Import-Module Pester -RequiredVersion 6.3.0
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'windows-agent/tests'
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $c
+
+  powershell-5:
+    # the agent runs in Windows PowerShell 5.1, so the checks run there too
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install PSScriptAnalyzer and Pester
+        shell: powershell
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Install-PackageProvider NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
+          Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -SkipPublisherCheck
+      - name: PSScriptAnalyzer
+        shell: powershell
+        run: Invoke-ScriptAnalyzer -Path windows-agent -Recurse -Severity Error,Warning -EnableExit
+      - name: Pester (agent safety checks, fake monitor)
+        shell: powershell
+        run: |
+          Import-Module Pester -RequiredVersion 6.3.0
           $c = New-PesterConfiguration
           $c.Run.Path = 'windows-agent/tests'
           $c.Run.Exit = $true
