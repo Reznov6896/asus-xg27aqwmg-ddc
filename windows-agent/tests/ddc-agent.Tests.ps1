@@ -1,4 +1,5 @@
-# Pester 5 tests of the agent's safety checks, with a fake monitor (no DDC/CI call is made).
+# Pester 6 tests of the agent's safety checks, with a fake monitor (no DDC/CI call is made).
+# They run on PowerShell 7 and on Windows PowerShell 5.1.
 BeforeAll {
   $script:dataDir = Join-Path $TestDrive 'agent'
   New-Item -ItemType Directory -Force -Path (Join-Path $script:dataDir 'commands') | Out-Null
@@ -8,11 +9,11 @@ BeforeAll {
                  'D6(01 05) DC(0100 0200 01 02 04 05 06 07 08 09 0A) DF E1 E2 E3 E4 E5 E7 E8(01 02 03) E9 EA EC(01 FF) ED F2 ' +
                  'F8 F9 FC FD FF)mswhql(1)mccs_ver(2.2))'
 
-  function Initialize-FakeMonitor([hashtable]$Registers) {
+  function Initialize-FakeMonitor([hashtable]$Registers, [string]$Maker = 'AUS', [string]$Model = 'ROG XG27AQWMG') {
     $script:registers = $Registers
     $script:writes = New-Object System.Collections.Generic.List[object]
     $mon = [pscustomobject]@{ serial = 'TEST1'; codes = @{}; cap = (ConvertFrom-CapabilityString $script:caps); caps = $script:caps;
-                              reachable = $true; read_at = 0; duration_ms = 0; h = [IntPtr]::Zero; plugged = $true; info = $null; lost = $false }
+                              reachable = $true; read_at = 0; duration_ms = 0; h = [IntPtr]::Zero; plugged = $true; info = [ordered]@{ maker = $Maker; model = $Model }; lost = $false }
     foreach ($k in $Registers.Keys) { $mon.codes['{0:X2}' -f $k] = @($Registers[$k][0], $Registers[$k][1]) }
     $script:monitors = @{ TEST1 = $mon }
     return $mon
@@ -174,11 +175,49 @@ Describe 'Invoke-PendingCommand' {
     $script:writes.Count | Should -Be 1
     $script:writes[0] | Should -Be @(0x10, 40)
   }
+  It 'refuses more than one bit in a command' {
+    Initialize-FakeMonitor @{ 0xFD = @(0x2009, 0x7FFF) } | Out-Null
+    Send-TestCommand '1_TEST1_FD_b2008_0'
+    $script:writes.Count | Should -Be 0
+    Get-Log | Should -Match 'one bit at a time'
+  }
+  It 'refuses manufacturer codes on another brand, allows standard ones' {
+    Initialize-FakeMonitor @{ 0xFC = @(0x0001, 0xFFFF); 0x10 = @(50, 100) } -Maker 'DEL' -Model 'DELL U2720Q' | Out-Null
+    Send-TestCommand '1_TEST1_FC_b1_0'
+    $script:writes.Count | Should -Be 0
+    Get-Log | Should -Match 'manufacturer code'
+    Send-TestCommand '2_TEST1_10_55'
+    $script:writes.Count | Should -Be 1
+  }
+  It 'refuses manufacturer codes on an ASUS model that is not allowed' {
+    Initialize-FakeMonitor @{ 0xE5 = @(0, 4); 0xFD = @(0x0008, 0x7FFF) } -Model 'VG27AQ' | Out-Null
+    Send-TestCommand @('1_TEST1_E5_2', '2_TEST1_FD_b8_0')
+    $script:writes.Count | Should -Be 0
+  }
+  It 'allows manufacturer codes on an allowed ASUS model' {
+    Initialize-FakeMonitor @{ 0xE5 = @(0, 4) } | Out-Null
+    Send-TestCommand '1_TEST1_E5_2'
+    $script:writes[0] | Should -Be @(0xE5, 2)
+  }
+  It 'refuses manufacturer codes when the maker is unknown' {
+    Initialize-FakeMonitor @{ 0xE5 = @(0, 4) } -Maker '' | Out-Null
+    Send-TestCommand '1_TEST1_E5_2'
+    $script:writes.Count | Should -Be 0
+  }
   It 'keeps a command waiting while the monitor is unreachable' {
     $m = Initialize-FakeMonitor @{ 0x10 = @(50, 100) }
     $m.reachable = $false
     Send-TestCommand '1_TEST1_10_55'
     $script:writes.Count | Should -Be 0
     @(Get-ChildItem (Join-Path $script:dataDir 'commands')).Count | Should -Be 1
+  }
+}
+
+Describe 'Write-AgentLog in -Mode once' {
+  It 'keeps stdout for the JSON only' {
+    $Mode = 'once'
+    $out = Write-AgentLog 'monitor found' 2>$null
+    $out | Should -BeNullOrEmpty
+    $Mode | Should -Be 'once'
   }
 }

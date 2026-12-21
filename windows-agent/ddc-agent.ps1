@@ -11,16 +11,19 @@
 #
 # Safety: only codes in $WRITABLE can be written, every value is checked against the capability string (list of values,
 # or 0..max read from the monitor), FC/FD are only written one bit at a time, turning FD bit 0x01 (VRR / Adaptive-Sync)
-# ON is refused, and nothing here can flash firmware. Kept ASCII on purpose: Windows PowerShell 5.1 reads a .ps1
+# ON is refused, and nothing here can flash firmware. Manufacturer codes (E0-FF, 5F, C5) are only written to an ASUS
+# monitor (EDID maker AUS) whose model is in -AllowedModels; any other monitor only gets standard MCCS codes. Kept ASCII on purpose: Windows PowerShell 5.1 reads a .ps1
 # without BOM as ANSI.
 #
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File ddc-agent.ps1 -Mode service [-DataDir <folder>]
-#        ... -Mode once   (one reading printed as JSON; writes nothing, reads no command)
+#        ... -Mode once   (one reading printed as JSON on stdout, log lines on stderr; writes nothing, reads no command)
 param(
   [string]$Mode = '',
-  [string]$DataDir = (Join-Path $env:ProgramData 'ddc-agent')
+  [string]$DataDir = (Join-Path $env:ProgramData 'ddc-agent'),
+  [string[]]$AllowedModels = @('XG27AQWMG')   # ASUS models whose manufacturer codes were mapped (EDID model name contains it)
 )
 $ErrorActionPreference = 'Stop'
+$AllowedModels = @($AllowedModels | ForEach-Object { $_ -split ',' } | Where-Object { $_ })   # -File passes "A,B" as one string
 $AGENT_VERSION = 1
 $CMD_DIR = Join-Path $DataDir 'commands'
 $STATE_FILE = Join-Path $DataDir 'state.json'
@@ -33,6 +36,7 @@ $QUIET_PAUSE = 10      # s without any read after a display mode change or a mon
 $WRITABLE = @(0x04, 0x08, 0x10, 0x12, 0x14, 0x16, 0x18, 0x1A, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F, 0x60, 0x62, 0x72, 0x87, 0x8A, 0x8D,
               0xC5, 0xCC, 0xD6, 0xDC, 0xE1, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xEC, 0xED, 0xF2, 0xF8, 0xF9, 0xFC, 0xFD)
 $BIT_ONLY = @(0xFC, 0xFD)              # ASUS switch fields: one bit at a time, never the whole value
+$VENDOR_LOW = @(0x5F, 0xC5)            # manufacturer codes below E0 (E0-FF are all manufacturer codes)
 $WRITE_ONLY = @(0xE8, 0xEC)            # GamePlus position, reset picture mode: the monitor refuses to read them
 # FD bit 0x01 = VRR / Adaptive-Sync. Toggling it renegotiates the video link (two AMD driver crashes seen while it
 # switched during an HDR change). Turning it OFF is allowed, turning it back ON is refused.
@@ -82,13 +86,20 @@ public static class DdcNative {
 
 $UTF8 = New-Object System.Text.UTF8Encoding($false)
 function Write-AgentLog([string]$Text) {
-  if ($Mode -eq 'once') { Write-Output ('[log] ' + $Text); return }
+  if ($Mode -eq 'once') { [Console]::Error.WriteLine('[log] ' + $Text); return }   # stdout stays pure JSON
   try {
     if ((Test-Path $LOG_FILE) -and (Get-Item $LOG_FILE).Length -gt 200KB) { [IO.File]::Copy($LOG_FILE, $LOG_FILE + '.1', $true); [IO.File]::WriteAllText($LOG_FILE, '', $UTF8) }
     [IO.File]::AppendAllText($LOG_FILE, ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $Text + "`r`n"), $UTF8)
   } catch { Write-Verbose ('log not written: ' + $_.Exception.Message) }
 }
 function Get-UnixTime { return [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+function Test-VendorCodeAllowed($Monitor) {
+  # manufacturer codes mean something else (or nothing) on another brand or model: only on a mapped ASUS model
+  $i = $Monitor.info
+  if (-not $i -or [string]$i.maker -ne 'AUS') { return $false }
+  foreach ($a in $AllowedModels) { if ($a -and ([string]$i.model).ToUpper().Contains($a.ToUpper())) { return $true } }
+  return $false
+}
 
 # --- the two DDC/CI calls (kept apart so the tests can replace them) --------------------------------------------------------
 function Get-VcpReply([IntPtr]$Handle, [int]$Code) {
@@ -175,6 +186,7 @@ function Get-MonitorIdentity {
   foreach ($w in @(Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue)) {
     $key = ($w.InstanceName -replace '^DISPLAY\\', '' -replace '_\d+$', '').ToUpper()
     $r[$key] = [ordered]@{
+      maker = (($w.ManufacturerName | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }) -join '')
       model = (($w.UserFriendlyName | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }) -join '')
       serial = (($w.SerialNumberID | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }) -join '')
       manufactured = ('' + $w.YearOfManufacture + '-W' + ('{0:D2}' -f [int]$w.WeekOfManufacture))
@@ -220,14 +232,14 @@ function Find-Monitor {
         $mt = [regex]::Match($dd.DeviceID, 'DISPLAY#([^#]+)#([^#]+)#', 'IgnoreCase')
         if ($mt.Success) { $key = ($mt.Groups[1].Value + '\' + $mt.Groups[2].Value).ToUpper(); if ($wmi.ContainsKey($key)) { $id = $wmi[$key] } }
       }
-      if (-not $id) { $id = [ordered]@{ model = $a[$i].desc; serial = ('NO-SERIAL-' + ($mi.szDevice -replace '\W', '')); manufactured = ''; instance = ''; connection = '' } }
+      if (-not $id) { $id = [ordered]@{ maker = ''; model = $a[$i].desc; serial = ('NO-SERIAL-' + ($mi.szDevice -replace '\W', '')); manufactured = ''; instance = ''; connection = '' } }
       $serial = ($id.serial -replace '[^A-Za-z0-9]', '')
       if (-not $serial) { $serial = 'NO-SERIAL-' + ($mi.szDevice -replace '\W', '') }
       $e = $script:monitors[$serial]
       if (-not $e) { $e = [pscustomobject]@{ serial = $serial; codes = @{}; cap = @{}; caps = ''; reachable = $false; read_at = 0; duration_ms = 0; h = [IntPtr]::Zero; plugged = $false; info = $null; lost = $false }; $script:monitors[$serial] = $e }
       $e.h = $a[$i].h
       $e.plugged = $true   # a handle of 0 is VALID (dxva2 numbers them from 0)
-      $e.info = [ordered]@{ model = $id.model; description = $a[$i].desc; manufactured = $id.manufactured; instance = $id.instance; connection = $id.connection;
+      $e.info = [ordered]@{ maker = $id.maker; model = $id.model; description = $a[$i].desc; manufactured = $id.manufactured; instance = $id.instance; connection = $id.connection;
                             output = $mi.szDevice; width = $width; height = $height; frequency = $freq }
       if (-not $script:knownCaps.ContainsKey($serial)) {
         $c = Read-CapabilityString $e.h
@@ -327,6 +339,7 @@ function Invoke-PendingCommand {
     $e = $script:monitors[$serial]
     if (-not $e -or -not $e.plugged) { Write-AgentLog ('command refused (no such monitor): ' + $m.Value); continue }
     if ($WRITABLE -notcontains $code) { Write-AgentLog ('command refused (read-only code): ' + $m.Value); continue }
+    if (($code -ge 0xE0 -or $VENDOR_LOW -contains $code) -and -not (Test-VendorCodeAllowed $e)) { Write-AgentLog ('command refused (manufacturer code, monitor not in the allowed models): ' + $m.Value); continue }
     if ($m.Groups[4].Success) {
       if ($BIT_ONLY -contains $code) { Write-AgentLog ('command refused (bit by bit only): ' + $m.Value); continue }
       $v = [int]$m.Groups[4].Value
@@ -334,6 +347,7 @@ function Invoke-PendingCommand {
     } elseif ($m.Groups[5].Success) {
       if ($BIT_ONLY -notcontains $code) { Write-AgentLog ('command refused (this code is not set bit by bit): ' + $m.Value); continue }
       $mask = [Convert]::ToInt32($m.Groups[5].Value, 16)
+      if ($mask -eq 0 -or ($mask -band ($mask - 1)) -ne 0) { Write-AgentLog ('command refused (one bit at a time): ' + $m.Value); continue }
       if ($FORBIDDEN_ON_BITS.ContainsKey($code) -and ($mask -band $FORBIDDEN_ON_BITS[$code]) -ne 0 -and $m.Groups[6].Value -eq '1') { Write-AgentLog ('command refused (forbidden bit: turning VRR back on): ' + $m.Value); continue }
       if (-not (Read-VcpCode $e $code)) { Write-AgentLog ('command refused (read before bit failed): ' + $m.Value); continue }
       $before = $e.codes['{0:X2}' -f $code]
