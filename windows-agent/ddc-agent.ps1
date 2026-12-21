@@ -312,6 +312,12 @@ function Write-StateFile {
 
 # --- commands from the bridge -----------------------------------------------------------------------------------------------
 $script:lastCheck = Get-Date
+function Get-CommandAge($File) {
+  # Age with the PC clock only, so the two clocks don't have to agree. Write time, not creation time: NTFS "tunneling"
+  # gives a file created under a name (long or 8.3) deleted less than 15 s ago the creation time of the deleted file,
+  # so a fresh command could look stale. A command is an empty file written once, its write time is when it was queued.
+  return ((Get-Date) - $File.LastWriteTime).TotalSeconds
+}
 function Invoke-PendingCommand {
   if (((Get-Date) - $script:lastCheck).TotalMilliseconds -lt 300) { return }
   $script:lastCheck = Get-Date
@@ -321,8 +327,7 @@ function Invoke-PendingCommand {
   $keep = [ordered]@{}
   foreach ($f in $files) {
     $m = [regex]::Match($f.BaseName, '^(\d{1,16})_([A-Za-z0-9]{1,40})_([0-9A-Fa-f]{2})_(?:(\d{1,5})|b([0-9A-Fa-f]{1,4})_([01])|([HL])(\d{1,3}))$')
-    # age measured with the PC clock only (file creation time), so the two clocks don't have to agree
-    $age = ((Get-Date) - $f.CreationTime).TotalSeconds
+    $age = Get-CommandAge $f
     if ($m.Success -and $age -lt $COMMAND_MAX_AGE) {
       $e0 = $script:monitors[$m.Groups[2].Value]
       if ($e0 -and -not ($e0.plugged -and $e0.reachable)) { continue }   # DDC link down (~20 s on some mode changes): the command waits

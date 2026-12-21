@@ -23,7 +23,7 @@ BeforeAll {
     Get-ChildItem -LiteralPath $dir -File | Remove-Item -Force
     foreach ($n in $Name) {
       $f = New-Item -ItemType File -Path (Join-Path $dir ($n + '.cmd'))
-      if ($AgeSeconds) { $f.CreationTime = (Get-Date).AddSeconds(-$AgeSeconds) }
+      if ($AgeSeconds) { $f.LastWriteTime = (Get-Date).AddSeconds(-$AgeSeconds) }
     }
     $script:lastCheck = [DateTime]::MinValue
     Invoke-PendingCommand
@@ -77,6 +77,15 @@ Describe 'Test-ValueAllowed' {
   }
 }
 
+Describe 'Get-CommandAge' {
+  It 'uses the write time, not the creation time NTFS can carry over from a deleted file' {
+    $file = [pscustomobject]@{ CreationTime = (Get-Date).AddSeconds(-300); LastWriteTime = (Get-Date).AddSeconds(-5) }
+    Get-CommandAge $file | Should -BeLessThan 30
+  }
+}
+
+# On Windows the tests below also re-create names that a previous test just deleted (e.g. 1_TEST1_10_55 after the
+# stale one), which is the NTFS tunneling case that Get-CommandAge handles.
 Describe 'Invoke-PendingCommand' {
   BeforeEach {
     Mock Start-Sleep { }
