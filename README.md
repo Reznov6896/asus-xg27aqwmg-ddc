@@ -129,4 +129,4 @@ What changed between versions is in [CHANGELOG.md](CHANGELOG.md).
 
 The checks workflow runs PSScriptAnalyzer and Pester tests on the agent (fake monitor, no hardware) under PowerShell 7 and Windows PowerShell 5.1, and ruff and pytest on the bridge.
 
-Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. I went through the OSD setting by setting and checked every value on the screen.
+Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. I went through the OSD setting by setting and checked the values on the screen, all but `8A`.
