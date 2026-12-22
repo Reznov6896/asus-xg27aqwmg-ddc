@@ -1,4 +1,5 @@
 """Tests of the bridge that need no monitor, no PC and no MQTT broker."""
+import json
 import os
 import re
 import sys
@@ -151,6 +152,44 @@ def test_stale_state_makes_monitor_unavailable(bridge):
     assert bridge.available["1"] is False
 
 
+def clock(monkeypatch, start=1_000_000.0):
+    """Both clocks of this machine, moved by hand."""
+    now = [start]
+    monkeypatch.setattr(b.time, "time", lambda: now[0])
+    monkeypatch.setattr(b.time, "monotonic", lambda: now[0])
+    return now
+
+
+def reading(br, stamp):
+    br.load_state({"timestamp": int(stamp), "monitors": [{"serial": SERIAL, "reachable": True, "codes": {}}]})
+    return br.available["1"]
+
+
+@pytest.mark.parametrize("drift", [-7200, -90, 0, 90, 7200])
+def test_clock_of_the_pc_can_be_off(bridge, monkeypatch, drift):
+    now = clock(monkeypatch)
+    reading(bridge, now[0] + drift)
+    for _ in range(10):                      # the agent writes every 15 s
+        now[0] += 15
+        assert reading(bridge, now[0] + drift) is True
+    stopped = now[0] + drift
+    now[0] += b.FRESH - 1
+    assert reading(bridge, stopped) is True
+    now[0] += 1
+    assert reading(bridge, stopped) is False
+    now[0] += 3600
+    assert reading(bridge, now[0] + drift) is True
+
+
+@pytest.mark.parametrize("drift", [-3600, 3600])
+def test_old_state_at_startup_is_not_fresh(bridge, monkeypatch, drift):
+    now = clock(monkeypatch)
+    old = now[0] + drift
+    for _ in range(5):
+        assert reading(bridge, old) is False
+        now[0] += 10
+
+
 # ---------- commands from Home Assistant ----------
 @pytest.mark.parametrize("key, payload, expected", [
     ("brightness", "55", "10_55"),
@@ -273,6 +312,43 @@ def test_slot_assignment_is_kept(bridge):
     assert again.slot_of[SERIAL] == "1"
 
 
+def listing(br, *serials):
+    now = int(time.time())
+    br.load_state({"timestamp": now, "monitors": [
+        {"serial": s, "reachable": True, "maker": "AUS", "model": "ROG XG27AQWMG", "read_at": now, "codes": {}} for s in serials]})
+
+
+def test_replaced_monitor_gives_its_slot_back(bridge):
+    listing(bridge, "AAA", "BBB")
+    bridge.slot_of["_shown"] = "Monitor 2"
+    listing(bridge, "AAA", "CCC")
+    assert bridge.slot_of == {"AAA": "1", "CCC": "2", "_shown": "Monitor 2"}
+    assert bridge.monitors["2"]["serial"] == "CCC"
+    assert b.Bridge(bridge.cfg).slot_of["CCC"] == "2"
+
+
+def test_slot_is_kept_while_nothing_needs_it(bridge):
+    listing(bridge, "AAA", "BBB")
+    listing(bridge, "BBB")
+    listing(bridge)
+    listing(bridge, "BBB", "AAA")
+    assert bridge.slot_of == {"AAA": "1", "BBB": "2"}
+
+
+def test_monitor_without_identity_takes_no_slot(bridge):
+    # Windows didn't give the EDID of BBB this time: same monitor, provisional name
+    listing(bridge, "AAA", "BBB")
+    listing(bridge, "AAA", "NOSERIALDISPLAY1")
+    listing(bridge, "AAA", "NOSERIALDISPLAY1", "BBB")   # the agent lists both until it restarts
+    assert bridge.slot_of == {"AAA": "1", "BBB": "2"}
+    assert bridge.monitors["2"]["serial"] == "BBB"
+
+
+def test_extra_monitor_takes_no_slot_in_use(bridge):
+    listing(bridge, "AAA", "BBB", "CCC")
+    assert bridge.slot_of == {"AAA": "1", "BBB": "2"}
+
+
 @pytest.mark.parametrize("code, v, expected", [(0xB6, 6, "OLED"), (0xC8, 5, "MStar"), (0xDF, 0x0202, "2.2 (raw 0x0202)"),
                                                (0x52, 0, "none"), (0x02, 2, "yes")])
 def test_standard_codes(code, v, expected):
@@ -373,3 +449,22 @@ def test_slot_kind_survives_the_pc_being_off(bridge):
     bridge.load_state({"timestamp": 0, "monitors": []})
     assert "asus_ddc-1-aura_mode" in published(bridge)
     assert b.Bridge(bridge.cfg).kind("1") == "asus"
+
+
+# ---------- documentation ----------
+def repo_file(name):
+    with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), name), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_every_code_of_the_bridge_is_documented():
+    codes = json.loads(repo_file("vcp-codes.json"))
+    listed = set(codes["standard_codes"]) | set(codes["asus_codes"])
+    assert {b.hx(row[3]) for row in b.T} <= listed
+    readme = repo_file("README.md")
+    # six-axis saturation is written as a range
+    assert not [c for c in listed if f"`{c}`" not in readme and c not in ("5A", "5B", "5C", "5D")]
+
+
+def test_version_is_the_one_of_the_changelog():
+    assert re.search(r"^## (\S+)", repo_file("CHANGELOG.md"), re.MULTILINE)[1] == b.VERSION

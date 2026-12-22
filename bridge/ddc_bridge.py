@@ -23,6 +23,7 @@ import threading
 import time
 import urllib.request
 
+VERSION = "1.1.0"
 DEFAULTS = {
     "DDC_PC_SSH": "",                          # user@host of the Windows PC (OpenSSH server, default cmd shell)
     "DDC_PC_DIR": "C:\\ProgramData\\ddc-agent",  # the agent's -DataDir
@@ -39,7 +40,7 @@ DEFAULTS = {
     "DDC_ALLOWED_MODELS": "XG27AQWMG",         # ASUS models that get the ASUS table (comma separated); others: standard codes
 }
 PERIOD = 10              # s between two reads of state.json
-FRESH = 60               # older state.json: agent stopped, session closed or PC off
+FRESH = 60               # state.json not rewritten for this long: agent stopped, session closed or PC off
 ASUS_PERIOD = 86400
 ASUS_API = "https://www.asus.com/support/webapi/ProductV2/GetPDBIOS?website=global&model={}&pdid=&cpu="
 ASUS_PAGE = "https://www.asus.com/supportonly/{}/helpdesk_bios/"
@@ -312,6 +313,8 @@ class Bridge:
             p.setdefault("codes", None)
         self.chosen_profile = {x: "1" for x in self.slots}
         self.pc_state = None
+        self.stamp = None                                # last timestamp read in state.json (clock of the PC)
+        self.stamp_seen = None                           # when it changed, on the clock of this machine
         self.monitors = {}                               # slot -> monitor object from the agent
         self.available = {x: False for x in self.slots}
         self.cmd = queue.Queue()
@@ -359,10 +362,19 @@ class Bridge:
             raise RuntimeError(f"PC unreachable or state.json missing (exit {code}) {err.strip()[:120]}")
         return self.load_state(json.loads(out[out.find("{"):]))
 
+    def is_fresh(self, stamp):
+        """True while the agent keeps writing. The PC's clock can be minutes off, so its timestamp is only compared
+        with this machine's clock on the very first reading; after that, what counts is that it changes."""
+        now = time.monotonic()
+        if stamp != self.stamp:
+            first, self.stamp = self.stamp is None, stamp
+            self.stamp_seen = now if not first or abs(time.time() - stamp) < FRESH else None
+        return self.stamp_seen is not None and now - self.stamp_seen < FRESH
+
     def load_state(self, state):
         """Takes the agent's state.json, gives each monitor a slot (by serial), returns True if it is fresh."""
         self.pc_state = state
-        fresh = time.time() - int(state.get("timestamp", 0)) < FRESH
+        fresh = self.is_fresh(int(state.get("timestamp", 0)))
         seen = {}
         for e in state.get("monitors", []):
             s = e.get("serial")
@@ -370,6 +382,14 @@ class Bridge:
                 continue
             if s not in self.slot_of:
                 free = [x for x in self.slots if x not in self.slot_of.values()]
+                # NO-SERIAL...: the agent couldn't read the EDID, it may be a monitor that already has a slot
+                if not free and not s.startswith(("NO-SERIAL-", "NOSERIAL")):
+                    # a monitor the agent no longer lists (replaced, unplugged) gives its slot back
+                    listed = {m.get("serial") for m in state["monitors"]}
+                    gone = [k for k, x in self.slot_of.items() if x in self.slots and k not in listed]
+                    if gone:
+                        free = [self.slot_of.pop(gone[0])]
+                        log(f"monitor {gone[0]} is gone, slot {free[0]} is free again")
                 if not free:
                     log(f"monitor {s} ignored: all {len(self.slots)} slots are taken")
                     continue
@@ -614,7 +634,7 @@ class Bridge:
 
     def global_config(self):
         dev = {"identifiers": [self.base + "-bridge"], "name": "DDC bridge", "manufacturer": "asus-xg27aqwmg-ddc",
-               "model": "MQTT bridge"}
+               "model": "MQTT bridge", "sw_version": VERSION}
         cfg = {"name": "Monitor shown", "unique_id": self.base + "-shown", "default_entity_id": "select.ddc_monitor_shown",
                "device": dev, "availability_topic": self.base + "/status", "state_topic": self.base + "/shown",
                "command_topic": self.base + "/shown/set", "options": [f"Monitor {x}" for x in self.slots],
@@ -796,7 +816,10 @@ class Bridge:
     # ---------- loops ----------
     def test_once(self):
         fresh = self.read_pc()
-        print(f"state.json: {'fresh' if fresh else 'STALE'} (timestamp {self.pc_state.get('timestamp')})")
+        age = int(time.time()) - int(self.pc_state.get("timestamp", 0))
+        print(f"state.json: {'fresh' if fresh else 'STALE'} (written {age} s ago by the PC's clock)")
+        if not fresh:
+            print("the agent is stopped, or the PC's clock is off (service mode copes with that)")
         print(f"slots: {json.dumps(self.slot_of, ensure_ascii=False)}")
         for x in self.slots:
             print(f"== slot {x}: {'available' if self.available[x] else 'unavailable'}")

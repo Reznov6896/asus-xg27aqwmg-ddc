@@ -21,6 +21,8 @@
     "60": "input (15 DP, 17 HDMI 1, 18 HDMI 2)",
     "62": "volume",
     "72": "gamma",
+    "87": "Vivid Pixel in the OSD, sharpness in the MCCS standard (0-100 in steps of 10)",
+    "8A": "saturation (0-100), name from the MCCS standard and ASUS's DLL",
     "8D": "mute",
     "AE": "refresh rate received, 1/100 Hz",
     "C0": "panel hours",

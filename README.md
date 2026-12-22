@@ -12,10 +12,11 @@ Done on Windows through `dxva2` (`GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeat
 
 ## Standard codes
 
-These behave as expected: `10` brightness, `12` contrast, `14` colour preset (11 = user), `16` / `18` / `1A` RGB gain, `59`-`5E` six-axis saturation, `60` input (15 DP, 17 HDMI 1, 18 HDMI 2), `62` volume, `72` gamma, `8D` mute, `AE` refresh rate received by the monitor in 1/100 Hz (sometimes drops to 0 with a signal present, no idea why yet), `C0` panel hours, `CA` OSD open (2) / closed (1), `CC` OSD language, `D6` power mode.
+These behave as expected: `10` brightness, `12` contrast, `14` colour preset (11 = user), `16` / `18` / `1A` RGB gain, `59`-`5E` six-axis saturation, `60` input (15 DP, 17 HDMI 1, 18 HDMI 2), `62` volume, `72` gamma, `87` sharpness (called Vivid Pixel in the OSD, 0 to 100 in steps of 10), `8A` saturation, `8D` mute, `AE` refresh rate received by the monitor in 1/100 Hz (sometimes drops to 0 with a signal present, no idea why yet), `C0` panel hours, `CA` OSD open (2) / closed (1), `CC` OSD language, `D6` power mode.
 
 A few quirks:
 
+- `8A` is the only one of these I haven't matched with a menu of the OSD. Its name comes from the MCCS standard and from ASUS's DLL, which has the same one.
 - `D6` reads 5 (off) while the panel is on, so don't use it to read the power state.
 - `DC` low byte is the GameVisual mode, ASUS numbering: 1 Cinema, 2 Scenery, 4 User, 5 Racing, 6 RTS/RPG, 7 FPS, 8 MOBA, 9 Night Vision, 10 sRGB Cal (no 3 on this model). High byte is the colour space: 0 wide gamut, 1 sRGB, 2 DCI-P3. Write the whole word, otherwise you reset the colour space.
 - Each GameVisual mode keeps its own brightness, colour temperature, gamma and Shadow Boost. In sRGB Cal, `14` reads 216 and `E5` reads 254, both locked.
@@ -110,7 +111,7 @@ You need a Windows PC with the monitor plugged in and DDC/CI on in the OSD, the 
    ~/.venvs/ddc-bridge/bin/python bridge/ddc_bridge.py test --config bridge/config.env
    ```
 
-   `test` prints what would be published and sends nothing. To keep it running, use the systemd user unit in `bridge/ddc-bridge.service` (steps are in the file).
+   `test` prints what would be published and sends nothing. If it says `STALE` while the agent is running, the PC's clock is off. That doesn't stop the service: it only looks at whether the agent keeps writing. To keep it running, use the systemd user unit in `bridge/ddc-bridge.service` (steps are in the file).
 
 4. Home Assistant. Nothing to set up: MQTT discovery creates a `Monitor 1` and a `Monitor 2` device (one per monitor, kept by EDID serial) and a `Monitor shown` select for a dashboard that switches between them. Five profiles save and load the picture settings.
 
@@ -123,6 +124,8 @@ Whatever the bridge sends, the agent refuses codes outside its writable list, va
 Other monitors: the ASUS codes (`E0` to `FF`, `5F`, `C5`) are only written to a monitor whose EDID says ASUS (`AUS`) and whose model is in the agent's `-AllowedModels` (default `XG27AQWMG`, add one with `install-agent.ps1 -AllowedModels "XG27AQWMG,OTHER"`). Any other monitor only gets standard MCCS codes, and for it the bridge only publishes brightness, contrast, colour preset, RGB gain, saturation, input, volume, OSD language, power and the readings (`DDC_ALLOWED_MODELS` on the bridge side). Before you add a model to either list, read its capability string and compare with the tables above.
 
 Limits: only tested on my own XG27AQWMG, on Windows 11 with an AMD GPU over DisplayPort. The agent only runs while that user is logged in, because Windows gives no DDC/CI access to services or SSH sessions.
+
+What changed between versions is in [CHANGELOG.md](CHANGELOG.md).
 
 The checks workflow runs PSScriptAnalyzer and Pester tests on the agent (fake monitor, no hardware) under PowerShell 7 and Windows PowerShell 5.1, and ruff and pytest on the bridge.
 
