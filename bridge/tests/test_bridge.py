@@ -468,3 +468,34 @@ def test_every_code_of_the_bridge_is_documented():
 
 def test_version_is_the_one_of_the_changelog():
     assert re.search(r"^## (\S+)", repo_file("CHANGELOG.md"), re.MULTILINE)[1] == b.VERSION
+
+
+# ---------- failures that must not look normal ----------
+@pytest.mark.parametrize("err, status", [
+    ("user@192.0.2.10: Permission denied (publickey).", "error"),
+    ("@" * 200 + "\nHost key verification failed.", "error"),
+    ("ssh: connect to host 192.0.2.10 port 22: Connection timed out", "ok"),
+])
+def test_ssh_refused_is_an_error_pc_off_is_not(bridge, err, status):
+    bridge.ssh = lambda command, timeout=25: (255, "", err)
+    with pytest.raises(RuntimeError) as e:
+        bridge.read_pc()
+    assert bridge.pc_failure(e.value)[0] == status
+
+
+def test_mqtt_refused_is_logged_and_nothing_is_published(bridge, monkeypatch, capsys):
+    mqtt = pytest.importorskip("paho.mqtt.client")
+    codes = pytest.importorskip("paho.mqtt.reasoncodes")
+    packets = pytest.importorskip("paho.mqtt.packettypes")
+    monkeypatch.setattr(mqtt.Client, "connect", lambda *a, **k: 0)
+    monkeypatch.setattr(mqtt.Client, "loop_start", lambda *a, **k: 0)
+    calls = []
+    monkeypatch.setattr(mqtt.Client, "publish", lambda self, *a, **k: calls.append(a))
+    monkeypatch.setattr(mqtt.Client, "subscribe", lambda self, *a, **k: calls.append(a))
+    bridge.mqtt_start()
+    code = lambda name: codes.ReasonCode(packets.PacketTypes.CONNACK, name)
+    bridge.mq.on_connect(bridge.mq, None, None, code("Not authorized"), None)
+    assert calls == []
+    assert "refused" in bridge.last_error and "refused" in capsys.readouterr().err
+    bridge.mq.on_connect(bridge.mq, None, None, code("Success"), None)
+    assert calls

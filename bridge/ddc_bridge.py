@@ -359,7 +359,7 @@ class Bridge:
     def read_pc(self):
         code, out, err = self.ssh(f'type "{self.pc_dir}\\state.json"')
         if code != 0:
-            raise RuntimeError(f"PC unreachable or state.json missing (exit {code}) {err.strip()[:120]}")
+            raise RuntimeError(f"PC unreachable or state.json missing (exit {code}) {err.strip()[-120:]}")
         return self.load_state(json.loads(out[out.find("{"):]))
 
     def is_fresh(self, stamp):
@@ -764,6 +764,10 @@ class Bridge:
         c.will_set(self.base + "/status", "offline", retain=True)
 
         def on_connect(cl, ud, flags, rc, props=None):
+            if rc.is_failure:                            # wrong password, for example; paho tries again on its own
+                self.last_error = f"{time.strftime('%Y-%m-%d %H:%M:%S')}: MQTT refused ({rc})"
+                log(f"MQTT broker refused the connection: {rc}. Check MQTT_USER and MQTT_PASSWORD")
+                return
             cl.subscribe(self.base + "/+/+/set")
             cl.subscribe(self.base + "/shown/set")
             cl.subscribe(self.disco + "/status")
@@ -812,6 +816,13 @@ class Bridge:
         write_json(self.f_heartbeat, {"time": int(time.time()), "status": status, "message": msg,
                                       "monitors": sum(1 for x in self.slots if self.available[x]),
                                       "last_error": self.last_error})
+
+    @staticmethod
+    def pc_failure(e):
+        """A PC that is off is normal. One that answers and refuses the SSH key is not."""
+        if re.search(r"Permission denied|Host key verification failed", str(e)):
+            return "error", f"SSH refused by the PC: {str(e)[-160:]}"
+        return "ok", f"PC off or unreachable: {str(e)[:160]}"
 
     # ---------- loops ----------
     def test_once(self):
@@ -866,7 +877,7 @@ class Bridge:
                             self.mq.publish(f"{self.base}/{x}/available", "offline", retain=True)
                     except Exception as ex:  # noqa: BLE001 - MQTT down, paho reconnects on its own
                         log(f"MQTT publish failed: {ex}")
-                    self.heartbeat("ok", f"PC off or unreachable: {str(e)[:100]}")
+                    self.heartbeat(*self.pc_failure(e))
                 due = time.time() + PERIOD
 
 
