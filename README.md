@@ -1,22 +1,22 @@
 # ASUS ROG Strix OLED XG27AQWMG DDC/CI VCP codes
 
-Manufacturer-specific VCP codes for the XG27AQWMG. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. Couldn't find anything published for this model, so here's what I mapped. Brightness, GameVisual modes, HDR, OLED care, Aura, the proximity sensor and the firmware version can all be read over DDC/CI, and most of them set, from a script or from Home Assistant.
+Manufacturer-specific VCP codes for the XG27AQWMG. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. No published list was found for this model. Brightness, GameVisual modes, HDR, OLED care, Aura, the proximity sensor and the firmware version can all be read over DDC/CI, and most of them set, from a script or from Home Assistant.
 
-The codes are also in [vcp-codes.json](vcp-codes.json) if you want to load them in your own tool. The Windows agent and the MQTT bridge I use to control it from Home Assistant are in [windows-agent](windows-agent) and [bridge](bridge), see [Run it yourself](#run-it-yourself).
+The codes are also in [vcp-codes.json](vcp-codes.json) if you want to load them in your own tool. The Windows agent and the MQTT bridge that control it from Home Assistant are in [windows-agent](windows-agent) and [bridge](bridge), see [Run it yourself](#run-it-yourself).
 
 ![Home Assistant dashboard built on these codes](screenshots/ecran-replie.png)
 
-I read `AsusDisplayControlAPI.dll` from ASUS's own [asus-display-control](https://github.com/ASUS-Display/asus-display-control) tool statically (never ran it), then checked each code live while going through the OSD setting by setting. One unit only. Be careful with writes: a few codes reset settings or start an OLED care cycle.
+The codes come from a static analysis of `AsusDisplayControlAPI.dll`, part of ASUS's own [asus-display-control](https://github.com/ASUS-Display/asus-display-control) tool (never run). Each code was then checked live against the OSD, setting by setting. One unit only. Be careful with writes: a few codes reset settings or start an OLED care cycle.
 
-Done on Windows through `dxva2` (`GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeature`). DDC/CI only answers from the logged-in user session, a service or an SSH session gets no monitor handle. The codes live in the monitor's firmware, so `ddcutil getvcp` / `setvcp` on Linux should see the same values. I haven't tried it there.
+Done on Windows through `dxva2` (`GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeature`). DDC/CI only answers from the logged-in user session, a service or an SSH session gets no monitor handle. The codes live in the monitor's firmware, so `ddcutil getvcp` / `setvcp` on Linux should see the same values. Not tried on Linux.
 
 ## Standard codes
 
-These behave as expected: `10` brightness, `12` contrast, `14` colour preset (11 = user), `16` / `18` / `1A` RGB gain, `59`-`5E` six-axis saturation, `60` input (15 DP, 17 HDMI 1, 18 HDMI 2), `62` volume, `72` gamma, `87` sharpness (called Vivid Pixel in the OSD, 0 to 100 in steps of 10), `8A` saturation, `8D` mute, `AE` refresh rate received by the monitor in 1/100 Hz (sometimes drops to 0 with a signal present, no idea why yet), `C0` panel hours, `CA` OSD open (2) / closed (1), `CC` OSD language, `D6` power mode.
+These behave as expected: `10` brightness, `12` contrast, `14` colour preset (11 = user), `16` / `18` / `1A` RGB gain, `59`-`5E` six-axis saturation, `60` input (15 DP, 17 HDMI 1, 18 HDMI 2), `62` volume, `72` gamma, `87` sharpness (called Vivid Pixel in the OSD, 0 to 100 in steps of 10), `8A` saturation, `8D` mute, `AE` refresh rate received by the monitor in 1/100 Hz (sometimes drops to 0 with a signal present, cause unknown), `C0` panel hours, `CA` OSD open (2) / closed (1), `CC` OSD language, `D6` power mode.
 
 A few quirks:
 
-- `8A` is the only one of these I haven't matched with a menu of the OSD. Its name comes from the MCCS standard and from ASUS's DLL, which has the same one.
+- `8A` is the only one of these not matched with a menu of the OSD. Its name comes from the MCCS standard and from ASUS's DLL, which has the same one.
 - `D6` reads 5 (off) while the panel is on, so don't use it to read the power state.
 - `DC` low byte is the GameVisual mode, ASUS numbering: 1 Cinema, 2 Scenery, 4 User, 5 Racing, 6 RTS/RPG, 7 FPS, 8 MOBA, 9 Night Vision, 10 sRGB Cal (no 3 on this model). High byte is the colour space: 0 wide gamut, 1 sRGB, 2 DCI-P3. Write the whole word, otherwise you reset the colour space.
 - Each GameVisual mode keeps its own brightness, colour temperature, gamma and Shadow Boost. In sRGB Cal, `14` reads 216 and `E5` reads 254, both locked.
@@ -33,7 +33,7 @@ A few quirks:
 | `E3` | GamePlus crosshair | 0 off, 7-15 |
 | `E4` | GamePlus timer | 0 off, 30 / 40 / 50 / 60 / 90 s |
 | `E5` | Shadow Boost | 0 off, 1-3, 4 dynamic |
-| `E6` | Blue light filter in ASUS's table | doesn't follow the OSD setting here |
+| `E6` | Blue light filter in ASUS's table | doesn't follow the OSD setting on the unit tested |
 | `E7` | Display alignment | |
 | `E8` | GamePlus position | write only |
 | `E9` | OSD | high byte = transparency, low byte = timeout (s) |
@@ -48,40 +48,40 @@ A few quirks:
 | `FD` | Bit field (OLED care) | 0x0001 VRR / Adaptive-Sync, 0x0002 ASCR, 0x0004 GamePlus sniper, 0x0008 and 0x2000 the two dimming controls (see below), 0x0010 start pixel cleaning, 0x0020 logo detection, 0x0040 uniform brightness, 0x0100 uniformity, 0x0800 taskbar detection, 0x1000 boundary detection, 0x4000 global dimming |
 | `FF` | Firmware version | the version is the maximum, not the value: reads 32 / 107 on MCM107 and 32 / 108 on MCM108 |
 
-Watch out for `FC` 0x0080: any write to `FC` flips that bit on readback. I write the bit back after every `FC` write.
+Watch out for `FC` 0x0080: any write to `FC` flips that bit on readback. Write the bit back after every `FC` write, as the agent does.
 `FD` 0x0010 drops back to 0 before the cleaning cycle is actually over, so it's no use for knowing when it's done.
-ASUS labels `FD` 0x0008 "panel dimming" and 0x2000 "external dimming". Toggling them in the OSD suggested the opposite to me, so that pair is unconfirmed.
-`C5` (OLED anti-flicker in ASUS's table) isn't in the capability string, so I haven't read it.
+ASUS labels `FD` 0x0008 "panel dimming" and 0x2000 "external dimming". Toggling them in the OSD suggested the opposite, so that pair is unconfirmed.
+`C5` (OLED anti-flicker in ASUS's table) isn't in the capability string, so it hasn't been read.
 
 ## Not identified
 
-`FA` (0-3), `FB` (0x0404 out of the box, 0x0707 after a factory reset, 0x0102 after the MCM108 update), `EE`, `EF` (177), `F0`, `61` (1-2), and bit 0x0800 of `FC`. None of them changed while I went through every OSD menu. If you know what they are, please say.
+`FA` (0-3), `FB` (0x0404 out of the box, 0x0707 after a factory reset, 0x0102 after the MCM108 update), `EE`, `EF` (177), `F0`, `61` (1-2), and bit 0x0800 of `FC`. None of them changed during a pass through every OSD menu. If you know what they are, please say.
 
 Some settings don't show up in any code at all: sniper magnification and colour, the stopwatch, aspect control, OLED anti-flicker, and the custom proximity distance.
 
 ## Firmware update
 
-I went from MCM107 to MCM108 (December 2026) with ASUS's own One Key Update tool from the support page, over the USB-B upstream cable. It took about 4 minutes. The monitor has to be on, otherwise its USB hub isn't there and the tool finds nothing. Nothing in this repo flashes anything, use ASUS's tool and don't cut power or unplug the cable while it runs.
+The update from MCM107 to MCM108 (December 2026) was done with ASUS's own One Key Update tool from the support page, over the USB-B upstream cable. It took about 4 minutes. The monitor has to be on, otherwise its USB hub isn't there and the tool finds nothing. Nothing in this repo flashes anything, use ASUS's tool and don't cut power or unplug the cable while it runs.
 
-The update puts the monitor back to factory settings on its own, so I skipped the All Reset step from ASUS's guide. That includes Adaptive-Sync, which comes back on (`FD` 0x0001), and the power LED, which is now off by default. For the first minutes after the update, `E3`, `E4`, `E5`, `E7`, `EA` and `FA` read 254. They were back to normal a bit later, before I touched Adaptive-Sync.
+The update puts the monitor back to factory settings on its own, so the All Reset step from ASUS's guide was skipped. That includes Adaptive-Sync, which comes back on (`FD` 0x0001), and the power LED, which is now off by default. For the first minutes after the update, `E3`, `E4`, `E5`, `E7`, `EA` and `FA` read 254. They were back to normal a bit later, before Adaptive-Sync was changed.
 
-I saved every code before the update and wrote them back afterwards. The first pass didn't hold for brightness, colour preset, RGB gain and volume, they went back to factory a few seconds later. A second pass a minute later stuck.
+Save every code before the update and write them back afterwards. From MCM107 to MCM108, brightness, colour preset, RGB gain and volume didn't hold on the first pass and went back to factory a few seconds later. A second pass a minute later stuck.
 
-Next time I'd turn Adaptive-Sync off first and only then write the rest. Toggling it blanks the panel for a few seconds, and like the GameVisual mode it can pull other settings with it. Then read everything back and compare with what you saved.
+The order to try is Adaptive-Sync off first, then the rest (not tested yet). Toggling it blanks the panel for a few seconds, and like the GameVisual mode it can pull other settings with it. Then read everything back and compare with what you saved.
 
 ## Other models
 
 ASUS's tool doesn't list supported models, and the DLL has no per-model table: the codes are shared across the range and each monitor exposes a subset in its capability string. So most of this should carry over to other ASUS OLED gaming monitors with the same menus (OLED Care, GamePlus, Aura), like the ROG Strix XG27AQDMG, XG27ACDNG and XG27UCDMG, or the ROG Swift PG27AQDP, PG27UCDM, PG32UCDM, PG34WCDM and PG49WCD.
 
-Only one match confirmed so far: the PG49WCD uses the same `FD` 0x10 bit for pixel cleaning ([asus-pixel-cleaner](https://codeberg.org/beeb/asus-pixel-cleaner)). Everything else is only tested on my XG27AQWMG. On another model, read the capability string first and only write codes it lists. Reports from other models are welcome.
+Only one match confirmed so far: the PG49WCD uses the same `FD` 0x10 bit for pixel cleaning ([asus-pixel-cleaner](https://codeberg.org/beeb/asus-pixel-cleaner)). Everything else is only tested on one XG27AQWMG. On another model, read the capability string first and only write codes it lists. Reports from other models are welcome.
 
 ## Home Assistant
 
-I drive it from Home Assistant over MQTT. A small PowerShell agent ([windows-agent](windows-agent)) runs in the Windows user session and dumps all codes every 15 s to a `state.json`. A Python bridge ([bridge](bridge)) on my server reads that file over SSH, publishes MQTT discovery entities, and sends commands back as empty files that the agent checks against the capability string before writing. Firmware updates are checked once a day against ASUS's public support API (`GetPDBIOS`) and show up as an update entity.
+Home Assistant controls the monitor over MQTT. A small PowerShell agent ([windows-agent](windows-agent)) runs in the Windows user session and dumps all codes every 15 s to a `state.json`. A Python bridge ([bridge](bridge)) on a Linux machine reads that file over SSH, publishes MQTT discovery entities, and sends commands back as empty files that the agent checks against the capability string before writing. Firmware updates are checked once a day against ASUS's public support API (`GetPDBIOS`) and show up as an update entity.
 
-Any writable code in the table can be added the same way: a row in `T` in the bridge, and the code in `$WRITABLE` in the agent. The OSD navigation (`EB`), for example, works fine as a row of buttons (open, arrows, OK, back, close). I just don't use it, so it's not in there.
+Any writable code in the table can be added the same way: a row in `T` in the bridge, and the code in `$WRITABLE` in the agent. The OSD navigation (`EB`), for example, works fine as a row of buttons (open, arrows, OK, back, close), but it isn't included.
 
-My dashboard is in French. Main controls on top, everything else folded (screenshot at the top). Unfolded:
+The dashboard in the screenshots is in French. Main controls on top, everything else folded (screenshot at the top). Unfolded:
 
 ![Unfolded](screenshots/ecran-deplie.png)
 
@@ -97,7 +97,7 @@ You need a Windows PC with the monitor plugged in and DDC/CI on in the OSD, the 
    powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agent.ps1 -Action install
    ```
 
-   This creates a `DDC-Agent` task that starts the agent at logon, not elevated, with no window, and limits `C:\ProgramData\ddc-agent\commands` to SYSTEM, Administrators and that user. `-Action status` shows the task, the process and the age of `state.json`. `-Action uninstall` removes the task and the agent's own files, and leaves anything else in that folder alone. `watch-codes.ps1` prints every code that changes while you go through the OSD, which is how I mapped them.
+   This creates a `DDC-Agent` task that starts the agent at logon, not elevated, with no window, and limits `C:\ProgramData\ddc-agent\commands` to SYSTEM, Administrators and that user. `-Action status` shows the task, the process and the age of `state.json`. `-Action uninstall` removes the task and the agent's own files, and leaves anything else in that folder alone. `watch-codes.ps1` prints every code that changes while you go through the OSD, which is how the codes were mapped.
 
 2. SSH account. The bridge reads `state.json` and drops commands in `commands\` over SSH, so the account it logs in with has to be the agent's user or an administrator. If it's an administrator, Windows OpenSSH ignores `~\.ssh\authorized_keys` and only reads the key from `C:\ProgramData\ssh\administrators_authorized_keys`. Check that `ssh user@pc` logs in without a prompt before going further.
 
@@ -123,10 +123,10 @@ Whatever the bridge sends, the agent refuses codes outside its writable list, va
 
 Other monitors: the ASUS codes (`E0` to `FF`, `5F`, `C5`) are only written to a monitor whose EDID says ASUS (`AUS`) and whose model is in the agent's `-AllowedModels` (default `XG27AQWMG`, add one with `install-agent.ps1 -AllowedModels "XG27AQWMG,OTHER"`). Any other monitor only gets standard MCCS codes, and for it the bridge only publishes brightness, contrast, colour preset, RGB gain, saturation, input, volume, OSD language, power and the readings (`DDC_ALLOWED_MODELS` on the bridge side). Before you add a model to either list, read its capability string and compare with the tables above.
 
-Limits: only tested on my own XG27AQWMG, on Windows 11 with an AMD GPU over DisplayPort. The agent only runs while that user is logged in, because Windows gives no DDC/CI access to services or SSH sessions.
+Limits: only tested on one XG27AQWMG, on Windows 11 with an AMD GPU over DisplayPort. The agent only runs while that user is logged in, because Windows gives no DDC/CI access to services or SSH sessions.
 
 What changed between versions is in [CHANGELOG.md](CHANGELOG.md).
 
 The checks workflow runs PSScriptAnalyzer and Pester tests on the agent (fake monitor, no hardware) under PowerShell 7 and Windows PowerShell 5.1, and ruff and pytest on the bridge.
 
-Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. I went through the OSD setting by setting and checked the values on the screen, all but `8A`.
+Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. The values were checked by hand on the screen, OSD setting by setting, all but `8A`.
