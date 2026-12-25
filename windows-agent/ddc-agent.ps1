@@ -11,7 +11,7 @@
 #
 # Safety: only codes in $WRITABLE can be written, every value is checked against the capability string (list of values,
 # or 0..max read from the monitor), FC/FD are only written one bit at a time, turning FD bit 0x01 (VRR / Adaptive-Sync)
-# ON is refused, and nothing here can flash firmware. Manufacturer codes (E0-FF, 5F, C5) are only written to an ASUS
+# ON is refused, and nothing here can flash firmware. Manufacturer codes (E0-FF, 5F) are only written to an ASUS
 # monitor (EDID maker AUS) whose model is in -AllowedModels; any other monitor only gets standard MCCS codes. Kept ASCII on purpose: Windows PowerShell 5.1 reads a .ps1
 # without BOM as ANSI.
 #
@@ -34,9 +34,9 @@ $COMMAND_MAX_AGE = 60  # s: an older command is dropped (queued just before the 
 $QUIET_PAUSE = 10      # s without any read after a display mode change or a monitor that answered badly
 # codes a command may write (everything else is read only); FC and FD only bit by bit
 $WRITABLE = @(0x04, 0x08, 0x10, 0x12, 0x14, 0x16, 0x18, 0x1A, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F, 0x60, 0x62, 0x72, 0x87, 0x8A, 0x8D,
-              0xC5, 0xCC, 0xD6, 0xDC, 0xE1, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xEC, 0xED, 0xF2, 0xF8, 0xF9, 0xFC, 0xFD)
+              0xCC, 0xD6, 0xDC, 0xE1, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xEC, 0xED, 0xF2, 0xF8, 0xF9, 0xFC, 0xFD)
 $BIT_ONLY = @(0xFC, 0xFD)              # ASUS switch fields: one bit at a time, never the whole value
-$VENDOR_LOW = @(0x5F, 0xC5)            # manufacturer codes below E0 (E0-FF are all manufacturer codes)
+$VENDOR_LOW = @(0x5F)                  # manufacturer codes below E0 (E0-FF are all manufacturer codes)
 $WRITE_ONLY = @(0xE8, 0xEC)            # GamePlus position, reset picture mode: the monitor refuses to read them
 # FD bit 0x01 = VRR / Adaptive-Sync. Toggling it renegotiates the video link (two AMD driver crashes seen while it
 # switched during an HDR change). Turning it OFF is allowed, turning it back ON is refused.

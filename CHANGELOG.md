@@ -7,6 +7,8 @@
 - Table: raw values added for `14`, `72`, `E1`, `E3`, `E7`, `E8` and `E9`. They were only in the bridge.
 - `vcp-codes.json` has a new format, with numbers, bit masks and read/write access in place of sentences. If you load it in a tool, that part needs an update. A test compares it, and the README, with the bridge.
 - README: `E4` and `E7` haven't been switched on the monitor, and `C5` was read without an answer. It said otherwise.
+- README: two examples to write a code from PowerShell, one of them for a two-byte code (`DC`).
+- The agent refuses to write `C5`, the monitor doesn't answer it. Nothing used it, so an agent already installed can stay as it is.
 - The installation moved to `bridge/README.md`.
 
 ## 1.1.0

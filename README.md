@@ -61,7 +61,31 @@ A few quirks:
 - Any write to `FC` flips bit 0x0080 on readback. Write the bit back after every `FC` write, as the agent does.
 - `FD` 0x0010 drops back to 0 before the cleaning cycle is actually over, so it's no use for knowing when it's done.
 - ASUS labels `FD` 0x0008 "panel dimming" and 0x2000 "external dimming". Toggling them in the OSD suggested the opposite, so that pair is unconfirmed.
-- `C5` (OLED anti-flicker in ASUS's table) isn't in the capability string. The agent asks for it at each reading and the monitor doesn't answer, so it can't be set either.
+- `C5` (OLED anti-flicker in ASUS's table) isn't in the capability string. The agent asks for it at each reading and the monitor doesn't answer, so it can't be set either, and the agent refuses to write it.
+
+## Writing a code
+
+From PowerShell, in the Windows session of the monitor, in the `windows-agent` folder. The first two lines only load the agent's functions, nothing is installed or started.
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+. .\ddc-agent.ps1
+Find-Monitor
+$m = $script:monitors.Values | Where-Object { $_.info.model -like '*XG27AQWMG*' } | Select-Object -First 1
+
+# one value: brightness to 55
+Write-VcpValue $m.h 0x10 55
+
+# whole word: GameVisual to FPS (low byte 7), with the colour space (high byte) as it is now
+$dc = Get-VcpReply $m.h 0xDC
+if ($dc) { Write-VcpValue $m.h 0xDC (($dc[0] -band 0xFF00) -bor 7) }
+
+Clear-MonitorHandle
+```
+
+Each write prints `True` if Windows sent it. With DCI-P3 on, the second one writes `0x0207`. `7` alone would mean `0x0007` and put the monitor back in wide gamut.
+
+These lines skip the checks of the agent, so only write codes and values of the tables. The agent changes `DC` the same way when it runs. This block itself has only been run against the fake monitor of the tests, not on the real one.
 
 ## Not identified
 

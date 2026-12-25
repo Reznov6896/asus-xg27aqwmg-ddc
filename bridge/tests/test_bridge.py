@@ -407,6 +407,10 @@ def test_json_access_matches_the_agent():
     can_write = {code for code, e in json_table().items() if "write" in e["access"]}
     assert written_codes() <= can_write
     assert can_write - ONLY_IN_THE_TABLE <= agent_writable()
+    # the other way round: the agent writes nothing the page says can't be set
+    page = repo_file("README.md")
+    assert "`C5`" in page and "the agent refuses to write it" in page
+    assert 0xC5 not in agent_writable()
 
 
 def hx_name(code):

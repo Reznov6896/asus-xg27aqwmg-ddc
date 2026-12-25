@@ -49,8 +49,8 @@ It puts `FC` 0x0080 back after any `FC` write, and stops reading for 10 s when t
 
 ## Other monitors
 
-The ASUS codes (`E0` to `FF`, `5F`, `C5`) are only written to a monitor whose EDID says ASUS (`AUS`) and whose model is in the agent's `-AllowedModels` (default `XG27AQWMG`, add one with `install-agent.ps1 -AllowedModels "XG27AQWMG,OTHER"`). Any other monitor only gets standard MCCS codes, and for it the bridge only publishes brightness, contrast, colour preset, RGB gain, saturation, input, volume, OSD language, power and the readings (`DDC_ALLOWED_MODELS` on the bridge side). Before you add a model to either list, read its capability string and compare with the tables of the [main README](../README.md).
+The ASUS codes (`E0` to `FF`, `5F`) are only written to a monitor whose EDID says ASUS (`AUS`) and whose model is in the agent's `-AllowedModels` (default `XG27AQWMG`, add one with `install-agent.ps1 -AllowedModels "XG27AQWMG,OTHER"`). Any other monitor only gets standard MCCS codes, and for it the bridge only publishes brightness, contrast, colour preset, RGB gain, saturation, input, volume, OSD language, power and the readings (`DDC_ALLOWED_MODELS` on the bridge side). Before you add a model to either list, read its capability string and compare with the tables of the [main README](../README.md).
 
 ## Limits
 
-Only tested on one XG27AQWMG, on Windows 11 with an AMD GPU over DisplayPort. The agent only runs while that user is logged in, because Windows gives no DDC/CI access to services or SSH sessions.
+Only tested on one XG27AQWMG, on Windows 11 with an AMD GPU over DisplayPort, with a local Windows account. The installer hasn't been tried with a domain or Entra (work) account. The agent only runs while that user is logged in, because Windows gives no DDC/CI access to services or SSH sessions.

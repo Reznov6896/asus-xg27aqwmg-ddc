@@ -118,6 +118,12 @@ Describe 'Invoke-PendingCommand' {
     $script:writes.Count | Should -Be 0
     Get-Log | Should -Match 'read-only code'
   }
+  It 'refuses C5, even if the monitor answers' {
+    Initialize-FakeMonitor @{ 0xC5 = @(0, 4) } | Out-Null
+    Send-TestCommand '1_TEST1_C5_1'
+    $script:writes.Count | Should -Be 0
+    Get-Log | Should -Match 'read-only code'
+  }
   It 'refuses turning VRR (FD bit 0x01) on' {
     Initialize-FakeMonitor @{ 0xFD = @(0x0008, 0x7FFF) } | Out-Null
     Send-TestCommand '1_TEST1_FD_b1_1'
@@ -219,6 +225,38 @@ Describe 'Invoke-PendingCommand' {
     Send-TestCommand '1_TEST1_10_55'
     $script:writes.Count | Should -Be 0
     @(Get-ChildItem (Join-Path $script:dataDir 'commands')).Count | Should -Be 1
+  }
+}
+
+Describe 'Examples of the README' {
+  BeforeAll {
+    $readme = Get-Content -Raw -Encoding UTF8 (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'README.md')
+    $block = [regex]::Match($readme, '(?s)```powershell\r?\n(.*?)```').Groups[1].Value
+    $lines = $block -split '\r?\n'
+    $script:loads = $lines[0..1]                                   # execution policy, then the agent itself (already loaded here)
+    $script:example = [scriptblock]::Create(($lines | Select-Object -Skip 2) -join "`n")
+  }
+  BeforeEach {
+    Mock Find-Monitor { }
+    Mock Clear-MonitorHandle { }
+    Mock Get-VcpReply { if ($script:registers.ContainsKey($Code)) { return , @($script:registers[$Code]) } return $null }
+    Mock Write-VcpValue { $script:writes.Add(@($Code, $Value)); return $true }
+  }
+  It 'loads the agent first' {
+    $script:loads | Should -Be @('Set-ExecutionPolicy -Scope Process Bypass', '. .\ddc-agent.ps1')
+  }
+  It 'sets the brightness, then the mode with the colour space unchanged' {
+    $mon = Initialize-FakeMonitor @{ 0x10 = @(50, 100); 0xDC = @(0x0204, 0xFFFF) }
+    . $script:example | Should -Be @($true, $true)
+    $script:writes.Count | Should -Be 2
+    $script:writes[0] | Should -Be @(0x10, 55)
+    $script:writes[1] | Should -Be @(0xDC, 0x0207)
+    foreach ($w in $script:writes) { Test-ValueAllowed $mon $w[0] $w[1] | Should -BeTrue }
+  }
+  It 'writes no mode when DC cannot be read' {
+    Initialize-FakeMonitor @{ 0x10 = @(50, 100) } | Out-Null
+    . $script:example | Out-Null
+    $script:writes.Count | Should -Be 1
   }
 }
 
