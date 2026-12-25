@@ -10,7 +10,7 @@
 - README: two examples to write a code from PowerShell, one of them for a two-byte code (`DC`).
 - A monitor without a serial number in its EDID showed up as available but refused every command. The agent gives it a name the commands accept now. For such a monitor, copy the new `ddc-agent.ps1` to the PC. For the others the name doesn't change and the agent already installed can stay as it is.
 - The agent refuses to write `C5`, the monitor doesn't answer it. Nothing used it.
-- The installation moved to `bridge/README.md`, with the two AMD driver crashes seen on the test PC.
+- README: the installation is a list of steps now. The details are in `bridge/README.md`, with the two AMD driver crashes seen on the test PC.
 
 ## 1.1.0
 

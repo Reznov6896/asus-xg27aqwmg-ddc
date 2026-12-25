@@ -2,9 +2,9 @@
 
 The manufacturer-specific VCP codes of the XG27AQWMG, and a small Windows agent with an MQTT bridge to control the monitor from Home Assistant. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. No published list was found for this model. Brightness, GameVisual modes, HDR, OLED care, Aura, the proximity sensor and the firmware version can all be read over DDC/CI, and most of them set, from a script or from Home Assistant.
 
-The codes are also in [vcp-codes.json](vcp-codes.json), with every raw value, if you want to load them in your own tool. To install the bridge, see [bridge/README.md](bridge/README.md).
+The codes are also in [vcp-codes.json](vcp-codes.json), with every raw value, if you want to load them in your own tool. To install the bridge, see [Installation](#installation).
 
-![Home Assistant dashboard built on these codes](screenshots/ecran-replie.png)
+![Home Assistant dashboard built on these codes, main controls only (French UI)](screenshots/ecran-replie.png)
 
 The codes come from a static analysis of `AsusDisplayControlAPI.dll`, part of ASUS's own [asus-display-control](https://github.com/ASUS-Display/asus-display-control) tool (never run). The codes were then checked live against the OSD, setting by setting. Five are not confirmed: `8A`, `E4` and `E7` weren't checked, `E6` doesn't follow its setting, and two bits of `FD` (0x0008 and 0x2000) may be swapped. One unit only. Be careful with writes: a few codes reset settings or start an OLED care cycle.
 
@@ -117,11 +117,59 @@ Any writable code in the table can be added the same way: a row in `T` in the br
 
 The screenshots show a dashboard in French. Main controls on top, everything else folded (screenshot at the top). Unfolded:
 
-![Unfolded](screenshots/ecran-deplie.png)
+![The same dashboard unfolded: picture and colour settings, OLED Care, GamePlus, Aura, proximity sensor, sound, OSD and resets](screenshots/ecran-deplie.png)
 
 The bridge in this repo publishes English names. [home-assistant/dashboard.yaml](home-assistant/dashboard.yaml) is an English dashboard for them, with built-in cards only: a page with the main controls, and a second one with every setting. It isn't the page of the screenshots, the layout is a bit different.
 
-To install it: [bridge/README.md](bridge/README.md). It needs a Windows PC with the OpenSSH server, a Linux machine with Python 3.10 or newer, and an MQTT broker.
+## Installation
+
+The codes alone need no installation: load [vcp-codes.json](vcp-codes.json), or see [Writing a code](#writing-a-code).
+
+For Home Assistant you need:
+
+- a Windows PC with the monitor plugged in, DDC/CI on in the OSD, and the OpenSSH server (default cmd shell, key login)
+- a Linux machine with Python 3.10 or newer and its `venv` module (`python3-venv` on Debian and Ubuntu)
+- an MQTT broker, and the MQTT integration in Home Assistant
+
+Two driver crashes were seen on the test PC, see [before you install](bridge/README.md#before-you-install).
+
+1. Copy the `windows-agent` folder to the PC. In that folder, from PowerShell run as administrator by the user who sits at the monitor:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agent.ps1 -Action install
+   ```
+
+2. On the Linux machine, check that `ssh user@pc` logs in without a prompt. The account has to be the agent's user or an administrator.
+3. Still on the Linux machine:
+
+   ```sh
+   git clone https://github.com/Reznov6896/asus-xg27aqwmg-ddc ~/asus-xg27aqwmg-ddc
+   cd ~/asus-xg27aqwmg-ddc
+   python3 -m venv ~/.venvs/ddc-bridge
+   ~/.venvs/ddc-bridge/bin/pip install -r bridge/requirements.txt
+   cp bridge/config.example.env bridge/config.env
+   chmod 600 bridge/config.env
+   ```
+
+4. Set `DDC_PC_SSH` and the MQTT login in `bridge/config.env`, then run a test. It prints what would be published and sends nothing:
+
+   ```sh
+   ~/.venvs/ddc-bridge/bin/python bridge/ddc_bridge.py test --config bridge/config.env
+   ```
+
+5. Start the service:
+
+   ```sh
+   mkdir -p ~/.config/systemd/user
+   cp bridge/ddc-bridge.service ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now ddc-bridge
+   loginctl enable-linger "$USER"
+   ```
+
+6. In Home Assistant, the monitor shows up as a `Monitor 1` device. For the dashboard, make a new one, open its raw configuration editor and paste [home-assistant/dashboard.yaml](home-assistant/dashboard.yaml).
+
+The SSH key of an administrator account, the settings, what the agent refuses and how to remove it are in [bridge/README.md](bridge/README.md).
 
 What changed between versions is in [CHANGELOG.md](CHANGELOG.md).
 
