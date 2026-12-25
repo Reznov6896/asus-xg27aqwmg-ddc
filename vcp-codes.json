@@ -1,115 +1,463 @@
 {
   "model": "ASUS ROG Strix OLED XG27AQWMG",
-  "firmware": [
-    "MCM107",
-    "MCM108"
-  ],
+  "firmware": ["MCM107", "MCM108"],
   "source": "README.md of this repository",
+  "format": "codes and bit masks are hexadecimal, the keys of values decimal; range = [min, max, step]; low_byte and high_byte = the two halves of a 16-bit value; access = what the agent and the bridge do with the code",
   "standard_codes": {
-    "10": "brightness",
-    "12": "contrast",
-    "14": "colour preset (11 = user)",
-    "16": "red gain",
-    "18": "green gain",
-    "1A": "blue gain (the blue light filter lowers it to 93 / 90 / 87 / 65 for levels 1-4)",
-    "59": "six-axis saturation",
-    "5A": "six-axis saturation",
-    "5B": "six-axis saturation",
-    "5C": "six-axis saturation",
-    "5D": "six-axis saturation",
-    "5E": "six-axis saturation",
-    "60": "input (15 DP, 17 HDMI 1, 18 HDMI 2)",
-    "62": "volume",
-    "72": "gamma",
-    "87": "Vivid Pixel in the OSD, sharpness in the MCCS standard (0-100 in steps of 10)",
-    "8A": "saturation (0-100), name from the MCCS standard and ASUS's DLL",
-    "8D": "mute",
-    "AE": "refresh rate received, 1/100 Hz",
-    "C0": "panel hours",
-    "CA": "OSD open (2) / closed (1)",
-    "CC": "OSD language",
-    "D6": "power mode (reads 5 while on)",
-    "DC": "low byte = GameVisual mode (1 Cinema, 2 Scenery, 4 User, 5 Racing, 6 RTS/RPG, 7 FPS, 8 MOBA, 9 Night Vision, 10 sRGB Cal), high byte = colour space (0 wide gamut, 1 sRGB, 2 DCI-P3); write the whole word",
-    "5F": "non-zero when the HDR mode is adjustable",
-    "04": "factory reset (write 1)",
-    "08": "colour reset (write 1)"
+    "04": {
+      "name": "factory reset",
+      "access": "write",
+      "values": {
+        "1": "Factory reset"
+      }
+    },
+    "08": {
+      "name": "color reset",
+      "access": "write",
+      "values": {
+        "1": "Color reset"
+      }
+    },
+    "10": {
+      "name": "brightness",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "12": {
+      "name": "contrast",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "14": {
+      "name": "color preset",
+      "access": "read/write",
+      "values": {
+        "3": "4000 K",
+        "4": "5000 K",
+        "5": "6500 K",
+        "6": "7500 K",
+        "7": "8200 K",
+        "8": "9300 K",
+        "9": "10000 K",
+        "11": "User"
+      },
+      "note": "reads 216 when the picture mode locks it"
+    },
+    "16": {
+      "name": "red gain",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "18": {
+      "name": "green gain",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "1A": {
+      "name": "blue gain",
+      "access": "read/write",
+      "range": [0, 100, 1],
+      "note": "the blue light filter lowers it to 93 / 90 / 87 / 65 for levels 1 to 4"
+    },
+    "59": {
+      "name": "red saturation",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "5A": {
+      "name": "yellow saturation",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "5B": {
+      "name": "green saturation",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "5C": {
+      "name": "cyan saturation",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "5D": {
+      "name": "blue saturation",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "5E": {
+      "name": "magenta saturation",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "5F": {
+      "name": "HDR adjustable",
+      "access": "read",
+      "note": "non-zero when the HDR mode is adjustable"
+    },
+    "60": {
+      "name": "input",
+      "access": "read/write",
+      "values": {
+        "15": "DisplayPort",
+        "17": "HDMI 1",
+        "18": "HDMI 2"
+      }
+    },
+    "62": {
+      "name": "volume",
+      "access": "read/write",
+      "range": [0, 100, 1]
+    },
+    "72": {
+      "name": "gamma",
+      "access": "read/write",
+      "values": {
+        "20480": "1.8",
+        "25600": "2.0",
+        "30720": "2.2",
+        "35840": "2.4",
+        "40960": "2.6"
+      }
+    },
+    "87": {
+      "name": "Vivid Pixel in the OSD, sharpness in the MCCS standard",
+      "access": "read/write",
+      "range": [0, 100, 10]
+    },
+    "8A": {
+      "name": "saturation",
+      "access": "read/write",
+      "range": [0, 100, 1],
+      "note": "name from the MCCS standard and ASUS's DLL",
+      "checked_on_the_monitor": false
+    },
+    "8D": {
+      "name": "mute",
+      "access": "read/write"
+    },
+    "AE": {
+      "name": "refresh rate received, in 1/100 Hz",
+      "access": "read",
+      "note": "sometimes drops to 0 with a signal present"
+    },
+    "C0": {
+      "name": "panel hours",
+      "access": "read"
+    },
+    "CA": {
+      "name": "OSD",
+      "access": "read",
+      "values": {
+        "1": "Closed",
+        "2": "Open"
+      }
+    },
+    "CC": {
+      "name": "OSD language",
+      "access": "read/write",
+      "values": {
+        "1": "Chinese (traditional)",
+        "2": "English",
+        "3": "French",
+        "4": "German",
+        "5": "Italian",
+        "6": "Japanese",
+        "7": "Korean",
+        "8": "Portuguese",
+        "9": "Russian",
+        "10": "Spanish",
+        "12": "Turkish",
+        "13": "Chinese (simplified)",
+        "17": "Croatian",
+        "18": "Czech",
+        "20": "Dutch",
+        "26": "Hungarian",
+        "30": "Polish",
+        "31": "Romanian",
+        "35": "Thai",
+        "36": "Ukrainian",
+        "37": "Vietnamese",
+        "38": "Persian",
+        "39": "Indonesian"
+      }
+    },
+    "D6": {
+      "name": "power mode",
+      "access": "read/write",
+      "values": {
+        "5": "Turn off",
+        "1": "Turn on"
+      },
+      "note": "reads 5 while the panel is on"
+    },
+    "DC": {
+      "name": "GameVisual mode and color space",
+      "access": "read/write",
+      "low_byte": {
+        "values": {
+          "1": "Cinema",
+          "2": "Scenery",
+          "4": "User",
+          "5": "Racing",
+          "6": "RTS/RPG",
+          "7": "FPS",
+          "8": "MOBA",
+          "9": "Night Vision",
+          "10": "sRGB Cal"
+        }
+      },
+      "high_byte": {
+        "values": {
+          "0": "Wide gamut",
+          "1": "sRGB",
+          "2": "DCI-P3"
+        }
+      },
+      "note": "write the whole word, or you reset the color space"
+    }
   },
   "asus_codes": {
     "E1": {
-      "name": "Power saving",
-      "values": ""
+      "name": "power saving",
+      "access": "read/write",
+      "values": {
+        "0": "Off",
+        "1": "On"
+      }
     },
     "E2": {
       "name": "HDR",
-      "values": "high byte 0 = SDR, 1 = HDR on; low byte = mode (1 Console HDR, 2 Gaming HDR, 3 Cinema HDR, 8 DisplayHDR 500 True Black)"
+      "access": "read",
+      "low_byte": {
+        "values": {
+          "1": "Console HDR",
+          "2": "Gaming HDR",
+          "3": "Cinema HDR",
+          "8": "DisplayHDR 500 True Black"
+        }
+      },
+      "high_byte": {
+        "values": {
+          "0": "SDR",
+          "1": "HDR on"
+        }
+      }
     },
     "E3": {
       "name": "GamePlus crosshair",
-      "values": "0 off, 7–15"
+      "access": "read/write",
+      "values": {
+        "0": "Off",
+        "7": "Blue dot",
+        "8": "Green dot",
+        "9": "Blue target",
+        "10": "Green target",
+        "11": "Blue cross",
+        "12": "Green cross",
+        "13": "Crosshair 13",
+        "14": "Crosshair 14",
+        "15": "Crosshair 15"
+      }
     },
     "E4": {
       "name": "GamePlus timer",
-      "values": "0 off, 30 / 40 / 50 / 60 / 90 s"
+      "access": "read/write",
+      "values": {
+        "0": "Off",
+        "1": "30 s",
+        "2": "40 s",
+        "3": "50 s",
+        "4": "60 s",
+        "5": "90 s"
+      },
+      "note": "values from ASUS's tool and the capability string",
+      "checked_on_the_monitor": false
     },
     "E5": {
       "name": "Shadow Boost",
-      "values": "0 off, 1–3, 4 dynamic"
+      "access": "read/write",
+      "values": {
+        "0": "Off",
+        "1": "Level 1",
+        "2": "Level 2",
+        "3": "Level 3",
+        "4": "Dynamic"
+      },
+      "note": "reads 254 when the picture mode locks it"
     },
     "E6": {
-      "name": "Blue light filter in ASUS's table",
-      "values": "doesn't follow the OSD setting on the unit tested"
+      "name": "blue light filter in ASUS's table",
+      "access": "read",
+      "note": "doesn't follow the OSD setting on the unit tested"
     },
     "E7": {
-      "name": "Display alignment",
-      "values": ""
+      "name": "display alignment",
+      "access": "read/write",
+      "values": {
+        "0": "Off",
+        "1": "On"
+      },
+      "note": "values from ASUS's tool and the capability string",
+      "checked_on_the_monitor": false
     },
     "E8": {
       "name": "GamePlus position",
-      "values": "write only"
+      "access": "write",
+      "values": {
+        "1": "Position 1",
+        "2": "Position 2",
+        "3": "Position 3",
+        "4": "Position 4",
+        "5": "Position 5",
+        "6": "Position 6",
+        "7": "Position 7",
+        "8": "Position 8"
+      }
     },
     "E9": {
-      "name": "OSD",
-      "values": "high byte = transparency, low byte = timeout (s)"
+      "name": "OSD transparency and timeout",
+      "access": "read/write",
+      "high_byte": {
+        "range": [0, 100, 20]
+      },
+      "low_byte": {
+        "range": [10, 120, 10],
+        "unit": "s"
+      }
     },
     "EA": {
       "name": "FPS counter",
-      "values": "0 off, 1 number, 2 bar"
+      "access": "read/write",
+      "values": {
+        "0": "Off",
+        "1": "Number",
+        "2": "Bar"
+      }
     },
     "EB": {
       "name": "OSD navigation",
-      "values": "write only: 0 close, 1 open, 2–5 arrows, 6 OK, 7 back"
+      "access": "write",
+      "values": {
+        "0": "Close",
+        "1": "Open",
+        "2": "Arrow",
+        "3": "Arrow",
+        "4": "Arrow",
+        "5": "Arrow",
+        "6": "OK",
+        "7": "Back"
+      }
     },
     "EC": {
-      "name": "Reset picture mode",
-      "values": "write only: 1 current mode, 0xFF all modes"
+      "name": "reset picture mode",
+      "access": "write",
+      "values": {
+        "1": "Reset current picture mode",
+        "255": "Reset all picture modes"
+      }
     },
     "ED": {
-      "name": "Proximity sensor",
-      "values": "low byte = distance (0 off, 1 = 120 cm, 2 = 90 cm, 3 = 60 cm, 0xFF custom), high byte = turn-off delay in minutes"
+      "name": "proximity sensor",
+      "access": "read/write",
+      "low_byte": {
+        "values": {
+          "0": "Off",
+          "1": "120 cm",
+          "2": "90 cm",
+          "3": "60 cm",
+          "255": "Custom"
+        }
+      },
+      "high_byte": {
+        "values": {
+          "5": "5 min",
+          "10": "10 min",
+          "15": "15 min"
+        }
+      }
     },
     "F2": {
       "name": "Aura RGB",
-      "values": "low byte = effect (0 off, 1 Aura Sync, 2 rainbow, 3 colour cycle, 4 static, 5 breathing, 6 strobe), high byte = colour (1 red, 2 green, 3 blue, 4 cyan, 5 magenta, 6 yellow)"
+      "access": "read/write",
+      "low_byte": {
+        "values": {
+          "0": "Off",
+          "1": "Aura Sync",
+          "2": "Rainbow",
+          "3": "Color cycle",
+          "4": "Static",
+          "5": "Breathing",
+          "6": "Strobing"
+        }
+      },
+      "high_byte": {
+        "values": {
+          "0": "None",
+          "1": "Red",
+          "2": "Green",
+          "3": "Blue",
+          "4": "Cyan",
+          "5": "Magenta",
+          "6": "Yellow"
+        }
+      }
     },
     "F8": {
-      "name": "Pixel cleaning reminder",
-      "values": "hours, 0 off (2 / 4 / 8)"
+      "name": "pixel cleaning reminder",
+      "access": "read/write",
+      "values": {
+        "0": "Off",
+        "2": "2 h",
+        "4": "4 h",
+        "8": "8 h"
+      }
     },
     "F9": {
-      "name": "Screen move",
-      "values": "0 off, 1 light, 2 middle, 3 strong"
+      "name": "screen move",
+      "access": "read/write",
+      "values": {
+        "0": "Off",
+        "1": "Light",
+        "2": "Middle",
+        "3": "Strong"
+      }
     },
     "FC": {
-      "name": "Bit field",
-      "values": "0x0001 power LED, 0x0002 power key lock, 0x0004 key lock, 0x0008 mute (toggles together with 8D), 0x0010 auto input detection, 0x0080 USB hub in standby (1 = off)"
+      "name": "switches",
+      "access": "read/write",
+      "bits": {
+        "0x0001": "Power LED",
+        "0x0002": "Power key lock",
+        "0x0004": "Key lock",
+        "0x0008": "Mute",
+        "0x0010": "Auto input detection",
+        "0x0080": "USB hub in standby (1 = off)"
+      },
+      "note": "any write flips 0x0080 on readback, write that bit back after every write"
     },
     "FD": {
-      "name": "Bit field (OLED care)",
-      "values": "0x0001 VRR / Adaptive-Sync, 0x0002 ASCR, 0x0004 GamePlus sniper, 0x0008 and 0x2000 the two dimming controls (ASUS labels 0x0008 panel dimming and 0x2000 external dimming, unconfirmed), 0x0010 start pixel cleaning, 0x0020 logo detection, 0x0040 uniform brightness, 0x0100 uniformity, 0x0800 taskbar detection, 0x1000 boundary detection, 0x4000 global dimming"
+      "name": "OLED care and other switches",
+      "access": "read/write",
+      "bits": {
+        "0x0001": "Variable refresh rate",
+        "0x0002": "ASCR",
+        "0x0004": "Sniper",
+        "0x0008": "Panel dimming",
+        "0x0010": "Start pixel cleaning",
+        "0x0020": "Logo detection",
+        "0x0040": "Uniform brightness",
+        "0x0100": "Uniformity",
+        "0x0800": "Taskbar detection",
+        "0x1000": "Boundary detection",
+        "0x2000": "External dimming",
+        "0x4000": "Global dimming"
+      },
+      "note": "write one bit at a time; 0x0008 and 0x2000 may be the other way round, see README.md"
     },
     "FF": {
-      "name": "Firmware version",
-      "values": "the version is the maximum, not the value: reads 32 / 107 on MCM107 and 32 / 108 on MCM108"
+      "name": "firmware version",
+      "access": "read",
+      "note": "the version is the maximum, not the value: reads 32 / 107 on MCM107 and 32 / 108 on MCM108"
     }
   },
   "unidentified": {
@@ -121,7 +469,7 @@
     "61": "1-2",
     "FC bit 0x0800": ""
   },
-  "not_in_capabilities": {
-    "C5": "OLED anti-flicker in ASUS's table, not in the capability string"
+  "no_answer": {
+    "C5": "OLED anti-flicker in ASUS's table, not in the capability string, the monitor doesn't answer when it is read"
   }
 }

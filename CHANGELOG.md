@@ -3,6 +3,11 @@
 ## 1.2.0
 
 - `home-assistant/dashboard.yaml`: a dashboard for the entities of the bridge, in English, built-in cards only.
+- Table: `E4` (GamePlus timer) was wrong. The raw values are 0 to 5, not the number of seconds. The bridge already wrote the right ones.
+- Table: raw values added for `14`, `72`, `E1`, `E3`, `E7`, `E8` and `E9`. They were only in the bridge.
+- `vcp-codes.json` has a new format, with numbers, bit masks and read/write access in place of sentences. If you load it in a tool, that part needs an update. A test compares it, and the README, with the bridge.
+- README: `E4` and `E7` haven't been switched on the monitor, and `C5` was read without an answer. It said otherwise.
+- The installation moved to `bridge/README.md`.
 
 ## 1.1.0
 

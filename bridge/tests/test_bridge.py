@@ -355,6 +355,93 @@ def test_standard_codes(code, v, expected):
     assert b.read_standard(code, v) == expected
 
 
+# ---------- the published table says the same thing as the bridge ----------
+ROOT = os.path.dirname(os.path.dirname(HERE))
+ONLY_IN_THE_TABLE = {0xEB}                           # OSD navigation: works, but the bridge has no entity for it
+
+
+def bridge_table():
+    """code -> {"values" | "low_byte" | "high_byte" | "bits": {raw: label}, "range" | "low_byte range"...: [min, max, step]}"""
+    out = {}
+    for _key, comp, name, code, kind, par, _icon, _unit in b.T:
+        e = out.setdefault(code, {})
+        where = {"L": "low_byte", "H": "high_byte", "hdr": "low_byte"}.get(kind, "values")
+        if kind in ("b", "bi"):
+            e.setdefault("bits", {})[par] = name + (" (1 = off)" if kind == "bi" else "")
+        elif kind == "fixed" and par.startswith("b"):
+            e.setdefault("bits", {})[int(par[1:].split("_")[0], 16)] = name
+        elif kind == "fixed" and code != 0x60:       # the three input buttons repeat the list of inputs
+            e.setdefault("values", {})[int(par)] = name
+        elif isinstance(par, dict):
+            e[where] = dict(par)
+        elif comp == "switch":
+            e[where] = {0: "Off", 1: "On"}
+        elif comp == "number":
+            e[where + " range"] = list(par)
+    return out
+
+
+def json_table():
+    with open(os.path.join(ROOT, "vcp-codes.json"), encoding="utf-8") as f:
+        data = json.load(f)
+    return {int(code, 16): e for code, e in {**data["standard_codes"], **data["asus_codes"]}.items()}
+
+
+def test_json_has_every_value_of_the_bridge():
+    table = json_table()
+    for code, expected in bridge_table().items():
+        e = table[code]
+        for where, wanted in expected.items():
+            if where == "bits":                      # the table also names bits the bridge leaves alone
+                got = {int(k, 16): v for k, v in e["bits"].items()}
+                assert wanted.items() <= got.items(), hx_name(code)
+            elif where.endswith(" range"):
+                part = where.split()[0]
+                assert (e if part == "values" else e[part])["range"] == wanted, hx_name(code)
+            else:
+                part = e if where == "values" else e[where]
+                assert {int(k): v for k, v in part["values"].items()} == wanted, hx_name(code)
+
+
+def test_json_access_matches_the_agent():
+    can_write = {code for code, e in json_table().items() if "write" in e["access"]}
+    assert written_codes() <= can_write
+    assert can_write - ONLY_IN_THE_TABLE <= agent_writable()
+
+
+def hx_name(code):
+    return f"code {code:02X}"
+
+
+def readme_pairs(text):
+    """{raw: label} of a list such as `0 = off, 0x5000 = 1.8 (note)`"""
+    text = re.sub(r"\([^)]*\)", "", text)
+    pairs = re.findall(r"(0x[0-9A-F]+|\d+) = ([^,;|]+)", text)
+    return {int(raw, 0): label.strip().lower().replace("colour", "color") for raw, label in pairs}
+
+
+def test_readme_has_every_value_of_the_bridge():
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        rows = {int(c, 16): cell for c, cell in re.findall(r"^\| `([0-9A-F]{2})` \| [^|]* \| (.*) \|$", f.read(), re.MULTILINE)}
+    checked = 0
+    for code, expected in bridge_table().items():
+        for where, wanted in expected.items():
+            if code not in rows or where.endswith(" range") or code in (0xE8, 0xEC):
+                continue
+            cell = rows[code]
+            if where in ("low_byte", "high_byte"):
+                cell = re.search(where.replace("_", " ") + r": ([^;]*)", cell)[1]
+            got = readme_pairs(cell)
+            for raw, label in wanted.items():
+                if label == f"Crosshair {raw}":      # no name for it
+                    assert str(raw) in cell
+                else:
+                    assert got.get(raw) == re.sub(r" \(.*", "", label).lower(), f"{hx_name(code)} value {raw}"
+                checked += 1
+    assert checked > 80
+    assert {0x14, 0x60, 0x72, 0xDC} | {c for c in bridge_table() if c >= 0xE0} <= set(rows)
+
+
 # ---------- retained commands, strict payloads ----------
 def test_retained_command_is_ignored(bridge):
     bridge.handle_message("asus_ddc/1/factory_reset/set", "PRESS", True)
