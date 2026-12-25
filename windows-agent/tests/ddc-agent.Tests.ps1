@@ -179,6 +179,19 @@ Describe 'Invoke-PendingCommand' {
     $script:writes.Count | Should -Be 0
     Get-Log | Should -Match 'stale'
   }
+  It 'controls a monitor without a serial number, under the name it gives it' {
+    $key = Get-MonitorKey '' '\\.\DISPLAY1'
+    $key | Should -BeExactly 'NOSERIALDISPLAY1'
+    $mon = Initialize-FakeMonitor @{ 0x10 = @(50, 100) } 'XYZ' 'OTHER'
+    $mon.serial = $key
+    $script:monitors = @{ $key = $mon }
+    Send-TestCommand ('1_' + $key + '_10_55')
+    $script:writes.Count | Should -Be 1
+  }
+  It 'keeps the name of a monitor with a serial number' {
+    Get-MonitorKey 'TEST0001' '\\.\DISPLAY1' | Should -BeExactly 'TEST0001'
+    Get-MonitorKey 'AB-12 34_x' '\\.\DISPLAY1' | Should -BeExactly 'AB1234x'
+  }
   It 'refuses a command for an unknown monitor' {
     Initialize-FakeMonitor @{ 0x10 = @(50, 100) } | Out-Null
     Send-TestCommand '1_OTHER_10_55'

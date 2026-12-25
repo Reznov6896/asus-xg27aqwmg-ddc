@@ -1,12 +1,12 @@
-# ASUS ROG Strix OLED XG27AQWMG DDC/CI VCP codes
+# ASUS ROG Strix OLED XG27AQWMG: DDC/CI codes and Home Assistant bridge
 
-Manufacturer-specific VCP codes for the XG27AQWMG. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. No published list was found for this model. Brightness, GameVisual modes, HDR, OLED care, Aura, the proximity sensor and the firmware version can all be read over DDC/CI, and most of them set, from a script or from Home Assistant.
+The manufacturer-specific VCP codes of the XG27AQWMG, and a small Windows agent with an MQTT bridge to control the monitor from Home Assistant. Mapped on firmware MCM107, and MCM108 exposes the exact same capability string. No published list was found for this model. Brightness, GameVisual modes, HDR, OLED care, Aura, the proximity sensor and the firmware version can all be read over DDC/CI, and most of them set, from a script or from Home Assistant.
 
-The codes are also in [vcp-codes.json](vcp-codes.json), with every raw value, if you want to load them in your own tool. To control the monitor from Home Assistant, see [bridge/README.md](bridge/README.md).
+The codes are also in [vcp-codes.json](vcp-codes.json), with every raw value, if you want to load them in your own tool. To install the bridge, see [bridge/README.md](bridge/README.md).
 
 ![Home Assistant dashboard built on these codes](screenshots/ecran-replie.png)
 
-The codes come from a static analysis of `AsusDisplayControlAPI.dll`, part of ASUS's own [asus-display-control](https://github.com/ASUS-Display/asus-display-control) tool (never run). The codes were then checked live against the OSD, setting by setting, except `8A`, `E4` and `E7`. One unit only. Be careful with writes: a few codes reset settings or start an OLED care cycle.
+The codes come from a static analysis of `AsusDisplayControlAPI.dll`, part of ASUS's own [asus-display-control](https://github.com/ASUS-Display/asus-display-control) tool (never run). The codes were then checked live against the OSD, setting by setting. Five are not confirmed: `8A`, `E4` and `E7` weren't checked, `E6` doesn't follow its setting, and two bits of `FD` (0x0008 and 0x2000) may be swapped. One unit only. Be careful with writes: a few codes reset settings or start an OLED care cycle.
 
 Done on Windows through `dxva2` (`GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeature`). DDC/CI only answers from the logged-in user session, a service or an SSH session gets no monitor handle. The codes live in the monitor's firmware, so `ddcutil getvcp` / `setvcp` on Linux should see the same values. Not tried on Linux.
 
@@ -127,4 +127,8 @@ What changed between versions is in [CHANGELOG.md](CHANGELOG.md).
 
 The checks workflow runs PSScriptAnalyzer and Pester tests on the agent (fake monitor, no hardware) under PowerShell 7 and Windows PowerShell 5.1, and ruff and pytest on the bridge.
 
-Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. The values were checked by hand on the screen, OSD setting by setting, all but `8A`, `E4` and `E7`.
+Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. The values were checked by hand on the screen, OSD setting by setting, except the five named at the top.
+
+## License
+
+MIT, see [LICENSE](LICENSE). ASUS's tool is under Apache 2.0. No file of it is in this repo.

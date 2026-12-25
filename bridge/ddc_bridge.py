@@ -380,9 +380,14 @@ class Bridge:
             s = e.get("serial")
             if not s:
                 continue
+            old = s.replace("NOSERIAL", "NO-SERIAL-", 1)   # the name agents before 1.2.0 gave, keep its slot
+            if s not in self.slot_of and old in self.slot_of:
+                self.slot_of[s] = self.slot_of.pop(old)
+                if not self.dry_run:
+                    write_json(self.f_slots, self.slot_of)
             if s not in self.slot_of:
                 free = [x for x in self.slots if x not in self.slot_of.values()]
-                # NO-SERIAL...: the agent couldn't read the EDID, it may be a monitor that already has a slot
+                # NOSERIAL...: the agent couldn't read the EDID, it may be a monitor that already has a slot
                 if not free and not s.startswith(("NO-SERIAL-", "NOSERIAL")):
                     # a monitor the agent no longer lists (replaced, unplugged) gives its slot back
                     listed = {m.get("serial") for m in state["monitors"]}

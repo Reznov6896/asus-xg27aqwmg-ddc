@@ -38,8 +38,8 @@ $WRITABLE = @(0x04, 0x08, 0x10, 0x12, 0x14, 0x16, 0x18, 0x1A, 0x59, 0x5A, 0x5B, 
 $BIT_ONLY = @(0xFC, 0xFD)              # ASUS switch fields: one bit at a time, never the whole value
 $VENDOR_LOW = @(0x5F)                  # manufacturer codes below E0 (E0-FF are all manufacturer codes)
 $WRITE_ONLY = @(0xE8, 0xEC)            # GamePlus position, reset picture mode: the monitor refuses to read them
-# FD bit 0x01 = VRR / Adaptive-Sync. Toggling it renegotiates the video link (two AMD driver crashes seen while it
-# switched during an HDR change). Turning it OFF is allowed, turning it back ON is refused.
+# FD bit 0x01 = VRR / Adaptive-Sync. Toggling it renegotiates the video link. Turning it OFF is allowed, turning it back
+# ON is refused.
 $FORBIDDEN_ON_BITS = @{ 0xFD = 0x0001 }
 $EXTRA_CODES = @(0xC0, 0xC5, 0xC8, 0xC9, 0xDF, 0xC6, 0xCA, 0xB6, 0xAC, 0xAE)   # read even if missing from the capability string
 
@@ -181,6 +181,12 @@ function Test-ValueAllowed($Monitor, [int]$Code, [int]$Value) {
 $script:monitors = @{}     # serial -> monitor object
 $script:knownCaps = @{}    # serial -> capability string (read once: ~4.5 s)
 $script:handles = @()      # @(@{n=; a=}) to release
+function Get-MonitorKey([string]$Serial, [string]$Device) {
+  # Name of a monitor in state.json and in the commands. Letters and digits only: a command with anything else is refused.
+  $s = $Serial -replace '[^A-Za-z0-9]', ''
+  if ($s) { return $s }
+  return 'NOSERIAL' + ($Device -replace '[^A-Za-z0-9]', '')
+}
 function Get-MonitorIdentity {
   $r = @{}
   foreach ($w in @(Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue)) {
@@ -232,9 +238,8 @@ function Find-Monitor {
         $mt = [regex]::Match($dd.DeviceID, 'DISPLAY#([^#]+)#([^#]+)#', 'IgnoreCase')
         if ($mt.Success) { $key = ($mt.Groups[1].Value + '\' + $mt.Groups[2].Value).ToUpper(); if ($wmi.ContainsKey($key)) { $id = $wmi[$key] } }
       }
-      if (-not $id) { $id = [ordered]@{ maker = ''; model = $a[$i].desc; serial = ('NO-SERIAL-' + ($mi.szDevice -replace '\W', '')); manufactured = ''; instance = ''; connection = '' } }
-      $serial = ($id.serial -replace '[^A-Za-z0-9]', '')
-      if (-not $serial) { $serial = 'NO-SERIAL-' + ($mi.szDevice -replace '\W', '') }
+      if (-not $id) { $id = [ordered]@{ maker = ''; model = $a[$i].desc; serial = ''; manufactured = ''; instance = ''; connection = '' } }
+      $serial = Get-MonitorKey $id.serial $mi.szDevice
       $e = $script:monitors[$serial]
       if (-not $e) { $e = [pscustomobject]@{ serial = $serial; codes = @{}; cap = @{}; caps = ''; reachable = $false; read_at = 0; duration_ms = 0; h = [IntPtr]::Zero; plugged = $false; info = $null; lost = $false }; $script:monitors[$serial] = $e }
       $e.h = $a[$i].h
@@ -266,7 +271,7 @@ function Read-Monitor($Monitor) {
   $t0 = Get-Date; $nok = 0
   foreach ($c in $list) {
     if (Read-VcpCode $Monitor $c) { $nok++ }
-    Start-Sleep -Milliseconds 20   # no burst reads (an AMD driver crash happened during an HDR switch with back-to-back reads)
+    Start-Sleep -Milliseconds 20   # no burst reads: one AMD driver crash came during an HDR switch with back-to-back reads (another one with no read)
     if ($Mode -eq 'service') { Invoke-PendingCommand }
   }
   $Monitor.duration_ms = [int]((Get-Date) - $t0).TotalMilliseconds

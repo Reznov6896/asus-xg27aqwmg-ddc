@@ -8,8 +8,9 @@
 - `vcp-codes.json` has a new format, with numbers, bit masks and read/write access in place of sentences. If you load it in a tool, that part needs an update. A test compares it, and the README, with the bridge.
 - README: `E4` and `E7` haven't been switched on the monitor, and `C5` was read without an answer. It said otherwise.
 - README: two examples to write a code from PowerShell, one of them for a two-byte code (`DC`).
-- The agent refuses to write `C5`, the monitor doesn't answer it. Nothing used it, so an agent already installed can stay as it is.
-- The installation moved to `bridge/README.md`.
+- A monitor without a serial number in its EDID showed up as available but refused every command. The agent gives it a name the commands accept now. For such a monitor, copy the new `ddc-agent.ps1` to the PC. For the others the name doesn't change and the agent already installed can stay as it is.
+- The agent refuses to write `C5`, the monitor doesn't answer it. Nothing used it.
+- The installation moved to `bridge/README.md`, with the two AMD driver crashes seen on the test PC.
 
 ## 1.1.0
 

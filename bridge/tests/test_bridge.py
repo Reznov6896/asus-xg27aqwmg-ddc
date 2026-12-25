@@ -335,11 +335,34 @@ def test_slot_is_kept_while_nothing_needs_it(bridge):
     assert bridge.slot_of == {"AAA": "1", "BBB": "2"}
 
 
+def no_serial_names():
+    """The names the agent gives to a monitor without a serial number, read from its source."""
+    names = {p + "DISPLAY1" for p in re.findall(r"'(NO-?SERIAL-?)' \+", agent_source())}
+    assert names
+    return names
+
+
+def test_monitor_without_serial_takes_commands(bridge):
+    for name in no_serial_names():
+        listing(bridge, name)
+        bridge.monitors["1"]["codes"] = {"10": [50, 100]}
+        bridge.execute("asus_ddc/1/brightness/set", "55")
+        assert agent_order_re().match(bridge.sent[-1])
+
+
+def test_monitor_without_serial_keeps_its_slot_after_the_update(bridge):
+    listing(bridge, "NO-SERIAL-DISPLAY1")               # agent before 1.2.0
+    listing(bridge, "NOSERIALDISPLAY1")
+    assert bridge.slot_of == {"NOSERIALDISPLAY1": "1"}
+    assert b.Bridge(bridge.cfg).slot_of == {"NOSERIALDISPLAY1": "1"}
+
+
 def test_monitor_without_identity_takes_no_slot(bridge):
     # Windows didn't give the EDID of BBB this time: same monitor, provisional name
+    name = no_serial_names().pop()
     listing(bridge, "AAA", "BBB")
-    listing(bridge, "AAA", "NOSERIALDISPLAY1")
-    listing(bridge, "AAA", "NOSERIALDISPLAY1", "BBB")   # the agent lists both until it restarts
+    listing(bridge, "AAA", name)
+    listing(bridge, "AAA", name, "BBB")                 # the agent lists both until it restarts
     assert bridge.slot_of == {"AAA": "1", "BBB": "2"}
     assert bridge.monitors["2"]["serial"] == "BBB"
 

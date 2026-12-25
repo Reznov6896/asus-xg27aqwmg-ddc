@@ -2,6 +2,10 @@
 
 How it works is in the [main README](../README.md#home-assistant), with the table of codes.
 
+## Before you install
+
+On the test PC (Radeon RX 7800 XT), the AMD driver crashed and the PC restarted twice in one evening, both times while HDR was being switched: the first time a script was reading the codes without a pause, the second time nothing was reading them. That PC already had the same kind of driver crash before any of this was written, so DDC/CI may not be the cause, but the agent leaves 20 ms between two reads and stops for 10 s when the display mode changes.
+
 ## Install
 
 You need a Windows PC with the monitor plugged in and DDC/CI on in the OSD, the OpenSSH server on that PC (default cmd shell, key login), and a Linux machine with Python 3.10 or newer, an MQTT broker and Home Assistant's MQTT integration.
