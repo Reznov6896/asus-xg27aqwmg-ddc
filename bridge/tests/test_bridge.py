@@ -499,3 +499,26 @@ def test_mqtt_refused_is_logged_and_nothing_is_published(bridge, monkeypatch, ca
     assert "refused" in bridge.last_error and "refused" in capsys.readouterr().err
     bridge.mq.on_connect(bridge.mq, None, None, code("Success"), None)
     assert calls
+
+
+# ---------- dashboard ----------
+def dashboard_entities():
+    """entity -> the lines of its card, for every card of home-assistant/dashboard.yaml."""
+    path = os.path.join(os.path.dirname(os.path.dirname(HERE)), "home-assistant", "dashboard.yaml")
+    with open(path, encoding="utf-8") as f:
+        cards = re.split(r"^ {10}- ", f.read(), flags=re.MULTILINE)
+    return {m[1]: card for card in cards if (m := re.search(r"^ +entity: (\S+)$", card, re.MULTILINE))}
+
+
+def test_dashboard_only_uses_entities_the_bridge_publishes(bridge):
+    codes = {f"{row[3]:02X}": [0, 100] for row in b.T}
+    ids = {cfg["default_entity_id"] for _, cfg in published(with_monitor(bridge, codes)).values()}
+    cards = dashboard_entities()
+    assert len(cards) > 50
+    assert set(cards) <= ids, set(cards) - ids
+
+
+def test_dashboard_asks_before_a_button_that_is_disabled_by_default():
+    cards = dashboard_entities()
+    for key in b.DANGEROUS:
+        assert cards[f"button.monitor_1_{key}"].count("confirmation:") == 2, key  # the tile and its icon

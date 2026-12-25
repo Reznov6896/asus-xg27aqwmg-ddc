@@ -1,0 +1,698 @@
+# Home Assistant dashboard for the entities of the bridge: two views, built-in cards only.
+# New dashboard > Edit > Raw configuration editor > paste this file.
+# It shows monitor 1. For monitor 2, replace every monitor_1_ with monitor_2_.
+# The four Reset tiles, "Clean pixels" and "Turn off" point at buttons that are disabled in Home Assistant until you
+# enable them (Settings > Devices & services > MQTT > Monitor 1). Until then these tiles say the entity is not found.
+views:
+  - title: Monitor
+    path: monitor
+    icon: mdi:monitor
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Picture
+            icon: mdi:image-edit-outline
+          - type: tile
+            entity: number.monitor_1_brightness
+            name: Brightness
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: select.monitor_1_game_visual
+            name: GameVisual
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.monitor_1_shadow_boost
+            name: Shadow Boost
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+      - type: grid
+        cards:
+          - type: heading
+            heading: Input and power
+            icon: mdi:video-input-component
+          - type: tile
+            entity: sensor.monitor_1_input
+            name: Current input
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: button.monitor_1_input_dp
+            name: DisplayPort
+            grid_options:
+              columns: 12
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_input_dp
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_input_dp
+          - type: tile
+            entity: button.monitor_1_input_hdmi1
+            name: HDMI 1
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_input_hdmi1
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_input_hdmi1
+          - type: tile
+            entity: button.monitor_1_input_hdmi2
+            name: HDMI 2
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_input_hdmi2
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_input_hdmi2
+          - type: tile
+            entity: button.monitor_1_power_on
+            name: Turn on
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_power_on
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_power_on
+          - type: tile
+            entity: button.monitor_1_power_off
+            name: Turn off
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_power_off
+              confirmation:
+                text: Turn the monitor off?
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_power_off
+              confirmation:
+                text: Turn the monitor off?
+      - type: grid
+        cards:
+          - type: heading
+            heading: Profiles
+            icon: mdi:account-cog
+          - type: tile
+            entity: select.monitor_1_profile
+            name: Profile
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: button.monitor_1_profile_load
+            name: Load
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_profile_load
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_profile_load
+          - type: tile
+            entity: button.monitor_1_profile_save
+            name: Save
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_profile_save
+              confirmation:
+                text: Overwrite this profile with the current settings?
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_profile_save
+              confirmation:
+                text: Overwrite this profile with the current settings?
+          - type: button
+            name: All settings
+            icon: mdi:tune
+            tap_action:
+              action: navigate
+              navigation_path: monitor-settings
+            grid_options:
+              columns: 12
+              rows: 2
+  - title: All settings
+    path: monitor-settings
+    icon: mdi:tune
+    type: sections
+    max_columns: 3
+    subview: true
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Image
+            icon: mdi:image-edit-outline
+          - type: tile
+            entity: number.monitor_1_contrast
+            name: Contrast
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_saturation
+            name: Saturation
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.monitor_1_color_space
+            name: Color space
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: select.monitor_1_color_temp
+            name: Temperature
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.monitor_1_gamma
+            name: Gamma
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_vivid_pixel
+            name: Vivid Pixel
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+      - type: grid
+        cards:
+          - type: heading
+            heading: Color gain (temperature on User)
+            icon: mdi:palette
+          - type: tile
+            entity: number.monitor_1_red
+            name: Red
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_green
+            name: Green
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_blue
+            name: Blue
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+      - type: grid
+        cards:
+          - type: heading
+            heading: Six-axis saturation
+            icon: mdi:invert-colors
+          - type: tile
+            entity: number.monitor_1_sat_red
+            name: Red
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_sat_yellow
+            name: Yellow
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_sat_green
+            name: Green
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_sat_cyan
+            name: Cyan
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_sat_blue
+            name: Blue
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_sat_magenta
+            name: Magenta
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+      - type: grid
+        cards:
+          - type: heading
+            heading: OLED care
+            icon: mdi:shield-refresh-outline
+          - type: tile
+            entity: select.monitor_1_cleaning_reminder
+            name: Pixel cleaning reminder
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: select.monitor_1_screen_move
+            name: Screen move
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.monitor_1_panel_dimming
+            name: Panel dimming
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.monitor_1_external_dimming
+            name: External dimming
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.monitor_1_logo_detection
+            name: Logo detection
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.monitor_1_uniform_brightness
+            name: Uniform brightness
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: button.monitor_1_pixel_cleaning
+            name: Clean pixels
+            grid_options:
+              columns: 12
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_pixel_cleaning
+              confirmation:
+                text: Start pixel cleaning now?
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_pixel_cleaning
+              confirmation:
+                text: Start pixel cleaning now?
+      - type: grid
+        cards:
+          - type: heading
+            heading: GamePlus
+            icon: mdi:controller
+          - type: tile
+            entity: select.monitor_1_crosshair
+            name: Crosshair
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.monitor_1_gameplus_position
+            name: Position
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.monitor_1_timer
+            name: Timer
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: select.monitor_1_fps_counter
+            name: FPS counter
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.monitor_1_alignment
+            name: Display alignment
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.monitor_1_sniper
+            name: Sniper
+            grid_options:
+              columns: 12
+      - type: grid
+        cards:
+          - type: heading
+            heading: Aura and proximity sensor
+            icon: mdi:led-strip-variant
+          - type: tile
+            entity: select.monitor_1_aura_mode
+            name: Aura effect
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.monitor_1_aura_color
+            name: Aura color
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.monitor_1_proximity
+            name: Proximity sensor
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.monitor_1_proximity_delay
+            name: Turn off after
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 6
+      - type: grid
+        cards:
+          - type: heading
+            heading: Sound
+            icon: mdi:volume-high
+          - type: tile
+            entity: number.monitor_1_volume
+            name: Headphone volume
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.monitor_1_mute
+            name: Mute
+            grid_options:
+              columns: 12
+      - type: grid
+        cards:
+          - type: heading
+            heading: Status
+            icon: mdi:information-outline
+          - type: tile
+            entity: binary_sensor.monitor_1_vrr
+            name: Variable refresh rate
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: binary_sensor.monitor_1_hdr
+            name: HDR
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.monitor_1_hdr_mode
+            name: HDR mode
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: binary_sensor.monitor_1_hdr_adjustable
+            name: HDR adjustable
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.monitor_1_refresh_received
+            name: Refresh rate
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.monitor_1_panel_hours
+            name: Panel hours
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: update.monitor_1_firmware_update
+            name: Firmware
+            grid_options:
+              columns: 6
+      - type: grid
+        cards:
+          - type: heading
+            heading: System
+            icon: mdi:cog-outline
+          - type: tile
+            entity: switch.monitor_1_auto_input
+            name: Auto input
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.monitor_1_usb_hub_standby
+            name: USB in standby
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.monitor_1_power_saving
+            name: Power saving
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.monitor_1_power_led
+            name: Power LED
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.monitor_1_power_key_lock
+            name: Power key lock
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.monitor_1_key_lock
+            name: Key lock
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: select.monitor_1_osd_language
+            name: OSD language
+            features_position: bottom
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.monitor_1_osd_transparency
+            name: OSD transparency
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.monitor_1_osd_timeout
+            name: OSD timeout
+            features_position: bottom
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 6
+      - type: grid
+        cards:
+          - type: heading
+            heading: Reset
+            icon: mdi:restore
+          - type: tile
+            entity: button.monitor_1_reset_mode
+            name: This picture mode
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_reset_mode
+              confirmation:
+                text: Reset the current picture mode?
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_reset_mode
+              confirmation:
+                text: Reset the current picture mode?
+          - type: tile
+            entity: button.monitor_1_reset_all_modes
+            name: All picture modes
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_reset_all_modes
+              confirmation:
+                text: Reset all picture modes?
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_reset_all_modes
+              confirmation:
+                text: Reset all picture modes?
+          - type: tile
+            entity: button.monitor_1_color_reset
+            name: Colors
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_color_reset
+              confirmation:
+                text: Reset the colors?
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_color_reset
+              confirmation:
+                text: Reset the colors?
+          - type: tile
+            entity: button.monitor_1_factory_reset
+            name: Everything
+            grid_options:
+              columns: 6
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_factory_reset
+              confirmation:
+                text: Put the monitor back to factory settings?
+            icon_tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.monitor_1_factory_reset
+              confirmation:
+                text: Put the monitor back to factory settings?

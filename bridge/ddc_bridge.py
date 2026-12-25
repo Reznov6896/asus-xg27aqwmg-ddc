@@ -23,7 +23,7 @@ import threading
 import time
 import urllib.request
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 DEFAULTS = {
     "DDC_PC_SSH": "",                          # user@host of the Windows PC (OpenSSH server, default cmd shell)
     "DDC_PC_DIR": "C:\\ProgramData\\ddc-agent",  # the agent's -DataDir

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- `home-assistant/dashboard.yaml`: a dashboard for the entities of the bridge, in English, built-in cards only.
+
 ## 1.1.0
 
 - The monitor no longer shows as unavailable when the PC's clock is more than a minute behind the server. The bridge now watches whether the agent keeps writing instead of comparing the two clocks. With a clock that is ahead, a stopped agent is noticed after a minute too.

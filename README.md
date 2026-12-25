@@ -81,11 +81,11 @@ Home Assistant controls the monitor over MQTT. A small PowerShell agent ([window
 
 Any writable code in the table can be added the same way: a row in `T` in the bridge, and the code in `$WRITABLE` in the agent. The OSD navigation (`EB`), for example, works fine as a row of buttons (open, arrows, OK, back, close), but it isn't included.
 
-The dashboard in the screenshots is in French. Main controls on top, everything else folded (screenshot at the top). Unfolded:
+The screenshots show a dashboard in French. Main controls on top, everything else folded (screenshot at the top). Unfolded:
 
 ![Unfolded](screenshots/ecran-deplie.png)
 
-The bridge in this repo publishes English names. The dashboard itself isn't included, it's a plain Lovelace page of the entities.
+The bridge in this repo publishes English names. [home-assistant/dashboard.yaml](home-assistant/dashboard.yaml) is an English dashboard for them, with built-in cards only: a page with the main controls, and a second one with every setting. It isn't the page of the screenshots, the layout is a bit different.
 
 ### Run it yourself
 
@@ -113,7 +113,7 @@ You need a Windows PC with the monitor plugged in and DDC/CI on in the OSD, the 
 
    `test` prints what would be published and sends nothing. If it says `STALE` while the agent is running, the PC's clock is off. That doesn't stop the service: it only looks at whether the agent keeps writing. To keep it running, use the systemd user unit in `bridge/ddc-bridge.service` (steps are in the file).
 
-4. Home Assistant. Nothing to set up: MQTT discovery creates a `Monitor 1` and a `Monitor 2` device (one per monitor, kept by EDID serial) and a `Monitor shown` select for a dashboard that switches between them. Five profiles save and load the picture settings.
+4. Home Assistant. MQTT discovery creates a `Monitor 1` and a `Monitor 2` device (one per monitor, kept by EDID serial) and a `Monitor shown` select for a dashboard that switches between them. Five profiles save and load the picture settings. For the dashboard, make a new one, open its raw configuration editor and paste [home-assistant/dashboard.yaml](home-assistant/dashboard.yaml).
 
 Settings, from the environment or the config file: `DDC_PC_SSH`, `DDC_PC_DIR`, `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD`, and optionally `DDC_STATE_DIR`, `DDC_BASE_TOPIC`, `DDC_DISCOVERY_PREFIX`, `DDC_SLOTS`, `DDC_PROFILES`, `DDC_FIRMWARE_CHECK` (0 to never ask ASUS), `DDC_ALLOWED_MODELS`.
 
