@@ -27,6 +27,7 @@ You need a Windows PC with the monitor plugged in and DDC/CI on in the OSD, the 
    python3 -m venv ~/.venvs/ddc-bridge
    ~/.venvs/ddc-bridge/bin/pip install -r bridge/requirements.txt
    cp bridge/config.example.env bridge/config.env    # set DDC_PC_SSH and the MQTT login
+   chmod 600 bridge/config.env
    ~/.venvs/ddc-bridge/bin/python bridge/ddc_bridge.py test --config bridge/config.env
    ```
 
