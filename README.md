@@ -175,7 +175,7 @@ What changed between versions is in [CHANGELOG.md](CHANGELOG.md).
 
 The checks workflow runs PSScriptAnalyzer and Pester tests on the agent (fake monitor, no hardware) under PowerShell 7 and Windows PowerShell 5.1, and ruff and pytest on the bridge.
 
-Mapped with Claude Code: it read the DLL and wrote the agent and the bridge. The values were checked by hand on the screen, OSD setting by setting, except the five named at the top.
+The values were checked on the screen, OSD setting by setting, except the five named at the top. Written with the help of [Claude Code](https://claude.com/claude-code).
 
 ## License
 
